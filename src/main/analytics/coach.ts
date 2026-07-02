@@ -97,6 +97,15 @@ const COACHING: Record<MetricKey, { title: string; diagnosis: string; tips: stri
       'Dakikalara yayılan çoklu-agent akışlarında paylaşılan sabit bağlam için 1 saatlik TTL düşün.'
     ]
   },
+  rework: {
+    title: 'AI kodu kalıcı olmadı',
+    diagnosis: 'Birleşen bir AI değişikliği kısa süre içinde geri alındı ya da büyük ölçüde yeniden yazıldı.',
+    tips: [
+      'Görevi daha küçük ve net tarif et; kabul kriterlerini baştan yaz.',
+      'İnceleme kapısına test/typecheck kontrolleri ekle (politika).',
+      'Merge öncesi ± Diff ile insan gözü geçir.'
+    ]
+  },
   adoption: {
     title: 'Bir süredir ajan çalıştırmadın',
     diagnosis: 'Son günlerde hiç Claude Code oturumu görünmüyor — takıldığın bir yer varsa başlangıç küçük olabilir.',
