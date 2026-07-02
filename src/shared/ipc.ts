@@ -33,7 +33,8 @@ export const IPC = {
   ANALYTICS_CARDS: 'analytics:cards',
   ANALYTICS_DISMISS: 'analytics:dismissCard',
   ANALYTICS_TASK_EVENT: 'analytics:taskEvent',
-  ANALYTICS_INFO: 'analytics:info'
+  ANALYTICS_INFO: 'analytics:info',
+  AUDIT_EXPORT: 'analytics:auditExport'
 } as const
 
 export interface PtyCreateOptions {
@@ -53,6 +54,8 @@ export interface PtyTelemetry {
   taskType?: TaskType
   /** Proje adı → workspace.project. */
   project?: string
+  /** Ajan için seçilen/zorlanan model (denetim izi için). */
+  model?: string
 }
 
 export interface PtyDataPayload {

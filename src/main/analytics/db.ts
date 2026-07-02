@@ -126,6 +126,15 @@ CREATE TABLE IF NOT EXISTS ai_changes (
   merged_at INTEGER NOT NULL
 );
 
+-- C3: append-only denetim izi (kim, ne, ne zaman; model dahil).
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}'
+);
+
 -- Kaynak B: oturum JSONL dosyalarının artımlı tarama durumu.
 CREATE TABLE IF NOT EXISTS session_scan (
   file TEXT PRIMARY KEY,

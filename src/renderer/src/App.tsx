@@ -34,6 +34,8 @@ interface Pane {
   /** Panel bir göreve bağlıysa — telemetri etiketi (workspace.task_id). */
   taskId?: string
   taskType?: TaskType
+  /** Ajan için çözülen model (denetim izine düşer). */
+  model?: string
 }
 
 type View = 'terminals' | 'board' | 'swarm' | 'editor' | 'analytics'
@@ -543,7 +545,8 @@ export default function App(): JSX.Element {
       title: task.title,
       autoCmd: buildClaudeCommand(task, model),
       taskId: task.id,
-      taskType: task.taskType
+      taskType: task.taskType,
+      model
     }
     setPanes((prev) => [...prev, pane])
     setFocusedId(pane.id)
@@ -1020,7 +1023,8 @@ export default function App(): JSX.Element {
               telemetry={{
                 taskId: pane.taskId,
                 taskType: pane.taskType,
-                project: basename(pane.cwd)
+                project: basename(pane.cwd),
+                model: pane.model
               }}
               theme={theme}
               hidden={pane.wsId !== activeWsId}

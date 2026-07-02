@@ -126,7 +126,10 @@ const api = {
   analyticsTaskEvent: (ev: AnalyticsTaskEvent): void =>
     ipcRenderer.send(IPC.ANALYTICS_TASK_EVENT, ev),
 
-  analyticsInfo: (): Promise<AnalyticsInfo> => ipcRenderer.invoke(IPC.ANALYTICS_INFO)
+  analyticsInfo: (): Promise<AnalyticsInfo> => ipcRenderer.invoke(IPC.ANALYTICS_INFO),
+
+  auditExport: (): Promise<{ ok: boolean; count?: number; path?: string; error?: string }> =>
+    ipcRenderer.invoke(IPC.AUDIT_EXPORT)
 }
 
 export type Api = typeof api
