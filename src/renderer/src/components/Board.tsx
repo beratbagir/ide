@@ -1,5 +1,52 @@
 import { useEffect, useState } from 'react'
-import type { ModelPolicy, Recipe, Task, TaskRole, TaskStatus, TaskType } from '../../../shared/ipc'
+import type {
+  CiStatus,
+  ModelPolicy,
+  Recipe,
+  Task,
+  TaskRole,
+  TaskStatus,
+  TaskType
+} from '../../../shared/ipc'
+
+/** D2 — görev dalının PR/CI durum rozeti (gh CLI yoksa görünmez). */
+function CiBadge({ projectDir, branch }: { projectDir: string; branch: string }): JSX.Element | null {
+  const [status, setStatus] = useState<CiStatus | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    void window.api.ciStatus(projectDir, branch).then((s) => {
+      if (alive) setStatus(s)
+    })
+    return () => {
+      alive = false
+    }
+  }, [projectDir, branch])
+
+  if (!status?.available || !status.pr) return null
+  const icon =
+    status.checksSummary === 'success'
+      ? '✓'
+      : status.checksSummary === 'failure'
+        ? '✗'
+        : status.checksSummary === 'pending'
+          ? '●'
+          : '—'
+  const cls =
+    status.checksSummary === 'success'
+      ? 'chip-ok'
+      : status.checksSummary === 'failure'
+        ? 'chip-bad'
+        : ''
+  return (
+    <span
+      className={`chip ${cls}`}
+      title={`${status.pr.url}\n${status.checks.map((c) => `${c.state === 'success' ? '✓' : c.state === 'failure' ? '✗' : '●'} ${c.name}`).join('\n') || 'CI kontrolü yok'}`}
+    >
+      PR #{status.pr.number} {icon}
+    </span>
+  )
+}
 
 interface Props {
   tasks: Task[]
@@ -378,6 +425,9 @@ export function Board({
                           📄 {task.ownedFiles.length} dosya
                         </span>
                       )}
+                      {task.branch && (task.status === 'review' || task.status === 'done') && (
+                        <CiBadge projectDir={task.projectDir} branch={task.branch} />
+                      )}
                       {task.review?.gate?.ran && (
                         <span
                           className={`chip ${task.review.gate.ok ? 'chip-ok' : 'chip-bad'}`}
@@ -436,6 +486,26 @@ export function Board({
                             onClick={() => onShowDiff(task)}
                           >
                             ±
+                          </button>
+                        )}
+                        {task.status === 'review' && task.branch && (
+                          <button
+                            className="btn"
+                            title="Bu dal için GitHub'da PR aç (gh CLI gerekir)"
+                            onClick={() =>
+                              void window.api
+                                .prCreate(
+                                  task.projectDir,
+                                  task.branch!,
+                                  task.title,
+                                  `${task.description || task.title}\n\nAI-Assisted: ${task.branch}\nTask-ID: ${task.id}`
+                                )
+                                .then((r) =>
+                                  window.alert(r.ok ? `PR açıldı:\n${r.url}` : `PR açılamadı:\n${r.error}`)
+                                )
+                            }
+                          >
+                            ⇱ PR
                           </button>
                         )}
                         {task.status === 'review' && task.worktreePath && (

@@ -831,7 +831,8 @@ export default function App(): JSX.Element {
         worktreePath: task.worktreePath,
         title: task.title,
         description: task.description,
-        ownedFiles: task.ownedFiles
+        ownedFiles: task.ownedFiles,
+        branch: task.branch
       })
       if (!res.ok || !res.review) {
         window.alert(`İnceleme başarısız:\n${res.error}`)

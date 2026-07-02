@@ -19,6 +19,7 @@ import { ensurePolicyFile, policyView } from './qualitygate'
 import { listPrompts, seedPrompts } from './prompts'
 import { listRecipes } from './recipes'
 import { ensureNotifyConfigFile, sendNotification, type NotifyEvent } from './notify'
+import { ciStatus, createPr } from './cihost'
 import {
   IPC,
   type AnalyticsTaskEvent,
@@ -274,6 +275,24 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.PROMPTS_SEED, (_e, projectDir: string) => seedPrompts(projectDir))
   ipcMain.handle(IPC.RECIPES_LIST, (_e, projectDir: string) => listRecipes(projectDir))
   ipcMain.handle(IPC.DLOG_INIT, (_e, projectDir: string) => initDecisionLog(projectDir))
+
+  // D2 — git host + CI (gh CLI üzerinden; kimlik gh'de kalır).
+  ipcMain.handle(
+    IPC.CI_STATUS,
+    (_e, { projectDir, branch }: { projectDir: string; branch: string }) =>
+      ciStatus(projectDir, branch)
+  )
+  ipcMain.handle(
+    IPC.PR_CREATE,
+    async (
+      _e,
+      { projectDir, branch, title, body }: { projectDir: string; branch: string; title: string; body: string }
+    ) => {
+      const res = await createPr(projectDir, branch, title, body)
+      analytics?.audit('pr_create', { branch, ok: res.ok, url: res.url ?? '' })
+      return res
+    }
+  )
 
   // B4 — bildirimler: renderer olay yollar, süzme/gönderme main'de.
   ipcMain.on(IPC.NOTIFY_SEND, (_e, { event, text }: { event: NotifyEvent; text: string }) =>
