@@ -84,7 +84,6 @@ export function SwarmView({
   onShowDiff
 }: Props): JSX.Element {
   const [mission, setMission] = useState('')
-  const [dir, setDir] = useState('')
   const [composer, setComposer] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [target, setTarget] = useState<string>('@all')
@@ -105,7 +104,7 @@ export function SwarmView({
   const submitPlan = async (): Promise<void> => {
     const m = mission.trim()
     if (!m || planning) return
-    const error = await onPlan(m, dir || defaultDir)
+    const error = await onPlan(m, defaultDir)
     if (error) {
       window.alert(`Swarm planlaması başarısız:\n\n${error}`)
     } else {
@@ -113,11 +112,6 @@ export function SwarmView({
       setComposer(false)
       setSelectedId(null)
     }
-  }
-
-  const pickDir = async (): Promise<void> => {
-    const d = await window.api.pickFolder()
-    if (d) setDir(d)
   }
 
   const sendCommand = (text: string): void => {
@@ -152,11 +146,9 @@ export function SwarmView({
             disabled={planning}
           />
           <div className="task-form-dir">
-            <button className="btn" onClick={() => void pickDir()} disabled={planning}>
-              📁
-            </button>
-            <span className="project-path" title={dir || defaultDir}>
-              {dir || defaultDir}
+            <span className="git-wt-title">Proje</span>
+            <span className="project-path" title={defaultDir}>
+              {defaultDir}
             </span>
           </div>
           <div className="task-form-actions">

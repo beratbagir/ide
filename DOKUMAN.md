@@ -192,8 +192,11 @@ Temalar, komut blokları, oturum kalıcılığı, çoklu çalışma alanı sekme
 *(Teslim edildi: 3 tema — Mocha/Latte/Nord, terminal renkleri dahil, canlı
 geçiş; oturum kalıcılığı — çalışma alanları, paneller (cwd+başlık), tema,
 kenar çubuğu ve pencere konumu kapanışta saklanır, açılışta geri yüklenir;
-çoklu çalışma alanı şeridi — her alan kendi proje klasörü + panel takımı,
-arka plandaki alanların pty'leri çalışmaya devam eder; kısayollar —
+proje → çalışma alanı hiyerarşisi — üst çubukta proje seçici (＋ ile klasörden
+yeni proje, projeler arası geçiş), şeritte aktif projenin alanları (proje
+başına sınırsız alan, alan başına 6 panel, çift tıkla yeniden adlandırma);
+arka plandaki proje/alanların pty'leri çalışmaya devam eder; Swarm sekmesi
+aktif projeye bağlıdır; kısayollar —
 Ctrl+Shift+T yeni panel, Ctrl+Shift+W panel kapat, Ctrl+1–4 görünüm;
 paketleme — `npm run dist` ile NSIS kurulum sihirbazlı .exe. Warp tarzı
 komut blokları kapsam dışı bırakıldı — ihtiyaç doğarsa eklenir.)*

@@ -99,17 +99,31 @@ export interface PersistedPane {
   title: string
 }
 
+export interface PersistedProject {
+  id: string
+  name: string
+  dir: string
+  /** Projede en son aktif olan çalışma alanı. */
+  activeWsId?: string
+}
+
 export interface PersistedWorkspace {
   id: string
   name: string
-  projectDir: string
   panes: PersistedPane[]
+  /** Yeni biçim: bağlı olduğu proje. */
+  projectId?: string
+  /** Eski biçim (tek seviyeli alanlar) — göç için okunur. */
+  projectDir?: string
 }
 
 export interface UiState {
   theme?: string
   sidebarOpen?: boolean
+  projects?: PersistedProject[]
+  activeProjectId?: string
   workspaces?: PersistedWorkspace[]
+  /** Eski biçim — göç için okunur. */
   activeWorkspaceId?: string
 }
 
