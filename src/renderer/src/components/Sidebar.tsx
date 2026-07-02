@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FsEntry, GitInfo, WorktreeInfo } from '../../../shared/ipc'
 
+export interface SidebarWorkspaceItem {
+  id: string
+  name: string
+  paneCount: number
+  active: boolean
+}
+
+export interface SidebarProjectItem {
+  id: string
+  name: string
+  paneCount: number
+  active: boolean
+  workspaces: SidebarWorkspaceItem[]
+}
+
 interface Props {
   projectDir: string
   /** Değeri her değiştiğinde git bölümü tazelenir (örn. yeni worktree oluşunca). */
   refreshToken: number
+  /** Proje/alan listesi (BridgeMind tarzı sol liste). */
+  projects: SidebarProjectItem[]
+  onSelectProject: (id: string) => void
+  onSelectWorkspace: (projectId: string, wsId: string) => void
   /** Verilen klasörde yeni bir terminal paneli açar. */
   onOpenPane: (dir: string) => void
   /** Dosyayı editörde açar. */
@@ -15,7 +34,15 @@ function basename(dir: string): string {
   return dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir
 }
 
-export function Sidebar({ projectDir, refreshToken, onOpenPane, onOpenFile }: Props): JSX.Element {
+export function Sidebar({
+  projectDir,
+  refreshToken,
+  projects,
+  onSelectProject,
+  onSelectWorkspace,
+  onOpenPane,
+  onOpenFile
+}: Props): JSX.Element {
   const [children, setChildren] = useState<Map<string, FsEntry[]>>(new Map())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [git, setGit] = useState<GitInfo>({ isRepo: false })
@@ -97,6 +124,38 @@ export function Sidebar({ projectDir, refreshToken, onOpenPane, onOpenFile }: Pr
 
   return (
     <aside className="sidebar">
+      <div className="sidebar-section sidebar-projects">
+        <header className="sidebar-header">
+          <span>Projeler · {projects.length}</span>
+        </header>
+        <div className="prj-list">
+          {projects.map((p, i) => (
+            <div key={p.id}>
+              <div
+                className={`prj-row${p.active ? ' prj-row-active' : ''}`}
+                title={p.name}
+                onClick={() => onSelectProject(p.id)}
+              >
+                <span className={`prj-icon prj-icon-${i % 4}`}>▣</span>
+                <span className="prj-name">{p.name}</span>
+                <span className="prj-count">{p.paneCount}</span>
+              </div>
+              {p.active &&
+                p.workspaces.map((w) => (
+                  <div
+                    key={w.id}
+                    className={`prj-ws-row${w.active ? ' prj-ws-active' : ''}`}
+                    onClick={() => onSelectWorkspace(p.id, w.id)}
+                  >
+                    <span className="prj-ws-name">{w.name}</span>
+                    <span className="prj-count">{w.paneCount}</span>
+                  </div>
+                ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="sidebar-section sidebar-tree">
         <header className="sidebar-header">
           <span title={projectDir}>{basename(projectDir)}</span>

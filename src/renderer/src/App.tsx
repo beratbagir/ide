@@ -383,6 +383,18 @@ export default function App(): JSX.Element {
     setPanes((prev) => prev.map((p) => (p.id === id ? { ...p, title } : p)))
   }, [])
 
+  /** Kenar çubuğundan: verilen projenin verilen alanına geç. */
+  const selectProjectWorkspace = useCallback(
+    (projectId: string, wsId: string) => {
+      setActiveProjectId(projectId)
+      setProjects((prev) =>
+        prev.map((p) => (p.id === projectId ? { ...p, activeWsId: wsId } : p))
+      )
+      focusWs(wsId)
+    },
+    [focusWs]
+  )
+
   const closeWorkspace = useCallback(
     (id: string) => {
       if (projectWorkspaces.length <= 1) return
@@ -836,6 +848,24 @@ export default function App(): JSX.Element {
           <Sidebar
             projectDir={projectDir}
             refreshToken={gitRefreshToken}
+            projects={projects.map((p) => ({
+              id: p.id,
+              name: p.name,
+              active: p.id === activeProjectId,
+              paneCount: panes.filter((pp) =>
+                workspaces.some((w) => w.projectId === p.id && w.id === pp.wsId)
+              ).length,
+              workspaces: workspaces
+                .filter((w) => w.projectId === p.id)
+                .map((w) => ({
+                  id: w.id,
+                  name: w.name,
+                  paneCount: panes.filter((pp) => pp.wsId === w.id).length,
+                  active: p.id === activeProjectId && w.id === p.activeWsId
+                }))
+            }))}
+            onSelectProject={switchProject}
+            onSelectWorkspace={selectProjectWorkspace}
             onOpenPane={addPaneAt}
             onOpenFile={openFile}
           />
@@ -903,6 +933,7 @@ export default function App(): JSX.Element {
             onGoToPane={goToPane}
             onDirect={directTo}
             onShowDiff={showDiff}
+            onOpenTerminals={() => setView('terminals')}
           />
         )}
 

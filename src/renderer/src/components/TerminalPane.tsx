@@ -22,7 +22,7 @@ interface Props {
 
 const XTERM_THEMES: Record<string, Record<string, string>> = {
   mocha: {
-    background: '#181825',
+    background: '#13131a',
     foreground: '#cdd6f4',
     cursor: '#f5e0dc',
     selectionBackground: '#45475a',

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Swarm, Task } from '../../../shared/ipc'
 
 interface PaneRef {
@@ -28,6 +28,8 @@ interface Props {
   onDirect: (paneIds: string[], text: string) => void
   /** Görevin worktree diff'ini editörde açar. */
   onShowDiff: (task: Task) => void
+  /** Terminaller görünümüne geçer. */
+  onOpenTerminals: () => void
 }
 
 type NodeStatus = 'queued' | 'running' | 'review' | 'done'
@@ -38,6 +40,13 @@ const STATUS_LABEL: Record<NodeStatus, string> = {
   review: 'incelemede',
   done: 'bitti'
 }
+
+// Sanal tuval boyutu — düğümler bu koordinat uzayına yerleşir,
+// görünüm pan/zoom ile gezilir.
+const W = 1600
+const H = 900
+const COORD = { x: 800, y: 530 }
+const REVIEWER = { x: 1180, y: 700 }
 
 function taskStatus(task: Task): NodeStatus {
   if (task.status === 'in_progress') return 'running'
@@ -50,18 +59,29 @@ function roleIcon(task: Task): string {
   return task.role === 'scout' ? '🧭' : '🔨'
 }
 
-/** Üst bölgede zikzak yerleşim (yüzde koordinatlar). */
+/** Üst bölgede zikzak yerleşim (sanal koordinatlar). */
 function builderPos(i: number, n: number): { x: number; y: number } {
   const t = n === 1 ? 0.5 : i / (n - 1)
-  return { x: 16 + t * 68, y: i % 2 === 0 ? 20 : 34 }
+  return { x: 240 + t * 1120, y: i % 2 === 0 ? 190 : 320 }
 }
 
 function scoutPos(i: number): { x: number; y: number } {
-  return { x: 16 + i * 17, y: 80 }
+  return { x: 260 + i * 280, y: 700 }
 }
 
-const COORD = { x: 50, y: 60 }
-const REVIEWER = { x: 78, y: 80 }
+function basename(dir: string): string {
+  return dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir
+}
+
+function formatElapsed(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60000))
+  const d = Math.floor(m / 1440)
+  const h = Math.floor((m % 1440) / 60)
+  const mm = m % 60
+  if (d > 0) return `${d}g ${h}sa`
+  if (h > 0) return `${h}sa ${mm}dk`
+  return `${mm}dk`
+}
 
 export function SwarmView({
   swarm,
@@ -81,7 +101,8 @@ export function SwarmView({
   onDeleteSwarm,
   onGoToPane,
   onDirect,
-  onShowDiff
+  onShowDiff,
+  onOpenTerminals
 }: Props): JSX.Element {
   const [mission, setMission] = useState('')
   const [composer, setComposer] = useState(false)
@@ -93,7 +114,89 @@ export function SwarmView({
   const [note, setNote] = useState('')
   const boardPreRef = useRef<HTMLPreElement>(null)
 
-  // Pano açıkken içeriği canlı tut (3 sn'de bir oku).
+  // ── Pan & zoom ────────────────────────────────────
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const [viewport, setViewport] = useState({ zoom: 0.9, ox: 0, oy: 0 })
+  const dragRef = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null)
+
+  const fit = useCallback(() => {
+    const el = canvasRef.current
+    if (!el) return
+    const z = Math.min(el.clientWidth / W, el.clientHeight / H) * 0.95
+    setViewport({
+      zoom: z,
+      ox: (el.clientWidth - W * z) / 2,
+      oy: (el.clientHeight - H * z) / 2
+    })
+  }, [])
+
+  useEffect(() => {
+    fit()
+  }, [swarm?.id, composer, fit])
+
+  const zoomAt = useCallback((px: number, py: number, factor: number) => {
+    setViewport((v) => {
+      const z = Math.min(2.5, Math.max(0.25, v.zoom * factor))
+      const wx = (px - v.ox) / v.zoom
+      const wy = (py - v.oy) / v.zoom
+      return { zoom: z, ox: px - wx * z, oy: py - wy * z }
+    })
+  }, [])
+
+  const zoomCenter = useCallback(
+    (factor: number) => {
+      const el = canvasRef.current
+      if (!el) return
+      zoomAt(el.clientWidth / 2, el.clientHeight / 2, factor)
+    },
+    [zoomAt]
+  )
+
+  // Tekerlek ile yakınlaştırma (passive olmayan dinleyici gerekir).
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.12 : 1 / 1.12)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  })
+
+  // Zemini sürükleyerek kaydırma.
+  useEffect(() => {
+    const move = (e: MouseEvent): void => {
+      const d = dragRef.current
+      if (!d) return
+      setViewport((v) => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy }))
+    }
+    const up = (): void => {
+      dragRef.current = null
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    return () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+    }
+  }, [])
+
+  const startPan = (e: React.MouseEvent): void => {
+    if (e.button !== 0) return
+    dragRef.current = { sx: e.clientX, sy: e.clientY, ox: viewport.ox, oy: viewport.oy }
+    setSelectedId(null)
+  }
+
+  // ── Geçen süre (canlı) ────────────────────────────
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // ── Pano ──────────────────────────────────────────
   const boardPath = swarm?.boardPath
   useEffect(() => {
     if (!boardOpen || !boardPath) return
@@ -110,7 +213,6 @@ export function SwarmView({
     }
   }, [boardOpen, boardPath])
 
-  // Yeni içerik gelince en alta kaydır.
   useEffect(() => {
     const pre = boardPreRef.current
     if (pre) pre.scrollTop = pre.scrollHeight
@@ -128,9 +230,9 @@ export function SwarmView({
     if (fresh.ok) setBoardContent(fresh.content ?? '')
   }
 
+  // ── Hedefler / komutlar ───────────────────────────
   const paneIds = useMemo(() => new Set(panes.map((p) => p.id)), [panes])
 
-  // Çalışan (paneli açık) swarm görevleri — komut çubuğunun hedefleri.
   const runningTasks = useMemo(
     () => tasks.filter((t) => t.status === 'in_progress' && t.paneId && paneIds.has(t.paneId)),
     [tasks, paneIds]
@@ -165,7 +267,7 @@ export function SwarmView({
     setCommand('')
   }
 
-  // ── Misyon bestecisi (swarm yokken ya da yeni swarm) ──
+  // ── Misyon bestecisi ──────────────────────────────
   if (!swarm || composer) {
     return (
       <div className="swarm-view">
@@ -222,16 +324,33 @@ export function SwarmView({
     ...scouts.map((task, i) => ({ task, ...scoutPos(i) }))
   ]
 
+  const anyRunning = tasks.some((t) => t.status === 'in_progress')
+  const allDone = tasks.length > 0 && tasks.every((t) => t.status === 'done')
+  const statusKey = allDone ? 'done' : anyRunning ? 'running' : 'idle'
+  const statusLabel = allDone ? 'TAMAMLANDI' : anyRunning ? 'ÇALIŞIYOR' : 'HAZIR'
+
   return (
     <div className="swarm-view">
       <header className="swarm-header">
-        <div className="swarm-mission" title={swarm.mission}>
-          <span className="swarm-mission-label">Misyon</span>
-          <span className="swarm-mission-text">{swarm.mission}</span>
+        <span className="swarm-badge">⚡</span>
+        <div className="swarm-head-titles">
+          <div className="swarm-head-name">
+            Swarm <span className="swarm-head-project">› {basename(swarm.projectDir)}</span>
+          </div>
+          <div className="swarm-mission" title={swarm.mission}>
+            <span className="swarm-mission-label">Misyon</span>
+            <span className="swarm-mission-text">{swarm.mission}</span>
+          </div>
         </div>
         <div className="swarm-header-meta">
+          <span className={`swarm-status swarm-status-${statusKey}`}>
+            <span className="swarm-dot-mini" /> {statusLabel}
+          </span>
+          <span className="swarm-elapsed" title="Swarm başlangıcından bu yana">
+            {formatElapsed(now - swarm.createdAt)}
+          </span>
           <span className="swarm-progress">
-            {doneCount}/{tasks.length} tamam
+            {doneCount}/{tasks.length} görev
           </span>
           {backlogCount > 0 && (
             <button
@@ -240,9 +359,12 @@ export function SwarmView({
               title={canStart ? 'Sıradaki görevleri panellerde başlat' : 'Panel ızgarası dolu'}
               onClick={onStartAll}
             >
-              ▶ Sıradakileri başlat ({backlogCount})
+              ▶ Başlat ({backlogCount})
             </button>
           )}
+          <button className="btn" title="Terminal panellerine geç" onClick={onOpenTerminals}>
+            ❯_ Terminaller
+          </button>
           {swarm.boardPath && (
             <button
               className={`btn${boardOpen ? ' btn-toggled' : ''}`}
@@ -253,7 +375,7 @@ export function SwarmView({
             </button>
           )}
           <button className="btn" onClick={() => setComposer(true)}>
-            ＋ Yeni Swarm
+            ＋ Yeni
           </button>
           <button
             className="icon-btn icon-btn-danger"
@@ -265,70 +387,163 @@ export function SwarmView({
         </div>
       </header>
 
-      <div className="swarm-canvas" onClick={() => setSelectedId(null)}>
-        <svg className="swarm-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
-          {nodes.map(({ task, x, y }) => (
-            <line
-              key={task.id}
-              x1={COORD.x}
-              y1={COORD.y}
-              x2={x}
-              y2={y}
-              className={`swarm-line swarm-line-${taskStatus(task)}`}
+      <div
+        className="swarm-canvas swarm-canvas-pannable"
+        ref={canvasRef}
+        onMouseDown={startPan}
+        style={{ backgroundPosition: `${viewport.ox}px ${viewport.oy}px` }}
+      >
+        {/* Dünya katmanı — pan/zoom dönüşümü burada */}
+        <div
+          className="swarm-world"
+          style={{
+            width: W,
+            height: H,
+            transform: `translate(${viewport.ox}px, ${viewport.oy}px) scale(${viewport.zoom})`
+          }}
+        >
+          <svg className="swarm-lines" width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+            {nodes.map(({ task, x, y }) => (
+              <path
+                key={task.id}
+                d={`M ${COORD.x} ${COORD.y} C ${COORD.x} ${(COORD.y + y) / 2}, ${x} ${(COORD.y + y) / 2}, ${x} ${y}`}
+                className={`swarm-line swarm-line-${taskStatus(task)}`}
+              />
+            ))}
+            <path
+              d={`M ${COORD.x} ${COORD.y} C ${COORD.x} ${(COORD.y + REVIEWER.y) / 2}, ${REVIEWER.x} ${(COORD.y + REVIEWER.y) / 2}, ${REVIEWER.x} ${REVIEWER.y}`}
+              className={`swarm-line${reviewerBusy ? ' swarm-line-running' : ''}`}
             />
-          ))}
-          <line
-            x1={COORD.x}
-            y1={COORD.y}
-            x2={REVIEWER.x}
-            y2={REVIEWER.y}
-            className={`swarm-line${reviewerBusy ? ' swarm-line-running' : ''}`}
-          />
-        </svg>
+          </svg>
 
-        {/* Coordinator */}
-        <div
-          className="swarm-node swarm-node-coordinator"
-          style={{ left: `${COORD.x}%`, top: `${COORD.y}%` }}
-          title={swarm.mission}
-        >
-          <span className={`swarm-dot${planning ? ' swarm-dot-running' : ' swarm-dot-done'}`} />
-          👑 Coordinator
+          {/* Coordinator */}
+          <div
+            className="swarm-node swarm-node-coordinator"
+            style={{ left: COORD.x, top: COORD.y }}
+            title={swarm.mission}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            👑 <span className="swarm-node-title">Coordinator</span>
+            <span className={`swarm-dot${planning ? ' swarm-dot-running' : ' swarm-dot-done'}`} />
+          </div>
+
+          {/* Reviewer */}
+          <div
+            className="swarm-node"
+            style={{ left: REVIEWER.x, top: REVIEWER.y }}
+            title="İnceleme kapısı — görevler onaysız birleşmez"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            🔍 <span className="swarm-node-title">Reviewer</span>
+            <span className={`swarm-dot${reviewerBusy ? ' swarm-dot-running' : ''}`} />
+          </div>
+
+          {/* Görev düğümleri */}
+          {nodes.map(({ task, x, y }) => {
+            const status = taskStatus(task)
+            return (
+              <button
+                key={task.id}
+                className={`swarm-node swarm-node-task${selectedId === task.id ? ' swarm-node-selected' : ''}`}
+                style={{ left: x, top: y }}
+                title={`${task.title} — ${STATUS_LABEL[status]}`}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setSelectedId(task.id)
+                }}
+              >
+                {roleIcon(task)} <span className="swarm-node-title">{task.title}</span>
+                <span className={`swarm-dot swarm-dot-${status}`} />
+              </button>
+            )
+          })}
         </div>
 
-        {/* Reviewer */}
-        <div
-          className="swarm-node"
-          style={{ left: `${REVIEWER.x}%`, top: `${REVIEWER.y}%` }}
-          title="İnceleme kapısı — görevler onaysız birleşmez"
-        >
-          <span className={`swarm-dot${reviewerBusy ? ' swarm-dot-running' : ''}`} />
-          🔍 Reviewer
+        {/* Yakınlaştırma denetimleri */}
+        <div className="swarm-zoomctl" onMouseDown={(e) => e.stopPropagation()}>
+          <button className="btn btn-icon" title="Uzaklaştır" onClick={() => zoomCenter(1 / 1.2)}>
+            −
+          </button>
+          <span className="swarm-zoom-val">{Math.round(viewport.zoom * 100)}%</span>
+          <button className="btn btn-icon" title="Yakınlaştır" onClick={() => zoomCenter(1.2)}>
+            ＋
+          </button>
+          <button className="btn btn-icon" title="Sığdır" onClick={fit}>
+            ⤢
+          </button>
         </div>
 
-        {/* Görev düğümleri */}
-        {nodes.map(({ task, x, y }) => {
-          const status = taskStatus(task)
-          return (
+        {/* Alt orta: ipucu + hızlı eylemler + komut hapı */}
+        <div className="swarm-overlay-bottom" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="swarm-hintbar">
+            Düğüme tıkla: denetle · zemini sürükle: kaydır · tekerlek: yakınlaştır
+          </div>
+          <div className="swarm-quickrow">
             <button
-              key={task.id}
-              className={`swarm-node swarm-node-task${selectedId === task.id ? ' swarm-node-selected' : ''}`}
-              style={{ left: `${x}%`, top: `${y}%` }}
-              title={`${task.title} — ${STATUS_LABEL[status]}`}
-              onClick={(e) => {
-                e.stopPropagation()
-                setSelectedId(task.id)
-              }}
+              className="btn swarm-pillbtn"
+              disabled={runningTasks.length === 0}
+              title="Hedef ajan(lar)dan kısa durum raporu iste"
+              onClick={() =>
+                sendCommand('Şu ana kadar ne yaptığını ve kalan işleri kısaca raporla.')
+              }
             >
-              <span className={`swarm-dot swarm-dot-${status}`} />
-              {roleIcon(task)} <span className="swarm-node-title">{task.title}</span>
+              📊 Durum raporu
             </button>
-          )
-        })}
+            <button
+              className="btn swarm-pillbtn"
+              disabled={runningTasks.length === 0}
+              title="Hedef ajan(lar)a işi toparlamasını söyle"
+              onClick={() =>
+                sendCommand("İşini toparla: yaptığın değişiklikleri commit'le ve kısa bir özet ver.")
+              }
+            >
+              🏁 Toparla
+            </button>
+          </div>
+          <div className="swarm-cmdpill">
+            <select
+              className="swarm-cmd-target"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              disabled={runningTasks.length === 0}
+            >
+              <option value="@all">@all ({runningTasks.length})</option>
+              {runningTasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  @{t.title.slice(0, 30)}
+                </option>
+              ))}
+            </select>
+            <input
+              className="swarm-cmd-input"
+              placeholder={
+                runningTasks.length === 0
+                  ? 'Çalışan ajan yok — önce görevleri başlat'
+                  : 'Swarm’ı yönlendir… (@ hedefle, Enter gönder)'
+              }
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && sendCommand(command)}
+              disabled={runningTasks.length === 0}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={!command.trim() || runningTasks.length === 0}
+              onClick={() => sendCommand(command)}
+            >
+              Gönder
+            </button>
+          </div>
+        </div>
 
         {/* Denetçi paneli */}
         {selected && (
-          <aside className="swarm-inspector" onClick={(e) => e.stopPropagation()}>
+          <aside
+            className="swarm-inspector"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <header className="swarm-inspector-head">
               <span className="card-title">{selected.title}</span>
               <button className="icon-btn" onClick={() => setSelectedId(null)}>
@@ -446,60 +661,6 @@ export function SwarmView({
           </div>
         </div>
       )}
-
-      {/* Komut çubuğu — çalışan ajanlara talimat gönder */}
-      <footer className="swarm-cmdbar">
-        <select
-          className="task-form-select"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          disabled={runningTasks.length === 0}
-        >
-          <option value="@all">@all ({runningTasks.length})</option>
-          {runningTasks.map((t) => (
-            <option key={t.id} value={t.id}>
-              @{t.title.slice(0, 30)}
-            </option>
-          ))}
-        </select>
-        <input
-          className="swarm-cmd-input"
-          placeholder={
-            runningTasks.length === 0
-              ? 'Çalışan ajan yok — önce görevleri başlat'
-              : 'Swarm’ı yönlendir… (Enter ile gönder)'
-          }
-          value={command}
-          onChange={(e) => setCommand(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && sendCommand(command)}
-          disabled={runningTasks.length === 0}
-        />
-        <button
-          className="btn btn-primary"
-          disabled={!command.trim() || runningTasks.length === 0}
-          onClick={() => sendCommand(command)}
-        >
-          Gönder
-        </button>
-        <button
-          className="btn"
-          disabled={runningTasks.length === 0}
-          title="Hedef ajan(lar)dan kısa durum raporu iste"
-          onClick={() => sendCommand('Şu ana kadar ne yaptığını ve kalan işleri kısaca raporla.')}
-        >
-          📊 Durum
-        </button>
-        <button
-          className="btn"
-          disabled={runningTasks.length === 0}
-          title="Hedef ajan(lar)a işi toparlamasını söyle"
-          onClick={() =>
-            sendCommand("İşini toparla: yaptığın değişiklikleri commit'le ve kısa bir özet ver.")
-          }
-        >
-          🏁 Toparla
-        </button>
-      </footer>
     </div>
   )
 }
