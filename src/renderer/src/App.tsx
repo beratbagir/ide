@@ -7,6 +7,7 @@ import { EditorPanel, type EditorRequest } from './components/EditorPanel'
 import { EditableLabel } from './components/EditableLabel'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { CoachingCards } from './components/CoachingCard'
+import { Onboarding } from './components/Onboarding'
 import type { ModelPolicy, Swarm, Task, TaskStatus, TaskType } from '../../shared/ipc'
 
 /** Proje = bir klasör. Her proje birden çok çalışma alanı barındırır. */
@@ -134,6 +135,7 @@ export default function App(): JSX.Element {
   const [planningSwarm, setPlanningSwarm] = useState(false)
   const [editorRequest, setEditorRequest] = useState<EditorRequest | null>(null)
   const [modelPolicy, setModelPolicy] = useState<ModelPolicy | null>(null)
+  const [tourDone, setTourDone] = useState(true) // yükleme bitene dek tur gösterme
   const editorSeq = useRef(0)
   const panesRef = useRef<Pane[]>([])
   const activeProjectRef = useRef('')
@@ -163,6 +165,7 @@ export default function App(): JSX.Element {
       setSwarms(state.swarms)
       if (state.ui?.theme) setTheme(state.ui.theme)
       if (state.ui?.sidebarOpen !== undefined) setSidebarOpen(state.ui.sidebarOpen)
+      setTourDone(state.ui?.tourDone === true) // ilk açılışta tur (B2)
 
       const ui = state.ui
       const restoredPanes: Pane[] = []
@@ -251,6 +254,7 @@ export default function App(): JSX.Element {
       ui: {
         theme,
         sidebarOpen,
+        tourDone,
         activeProjectId,
         projects: projects.map((p) => ({
           id: p.id,
@@ -266,7 +270,7 @@ export default function App(): JSX.Element {
         }))
       }
     })
-  }, [tasks, swarms, theme, sidebarOpen, activeProjectId, projects, workspaces, panes])
+  }, [tasks, swarms, theme, sidebarOpen, tourDone, activeProjectId, projects, workspaces, panes])
 
   // Temayı gövdeye uygula (CSS değişkenleri [data-theme] ile değişir)
   // ve pencere kontrol düğmelerinin rengini eşle.
@@ -479,6 +483,54 @@ export default function App(): JSX.Element {
   const addTask = useCallback((task: Task) => {
     setTasks((prev) => [...prev, task])
   }, [])
+
+  /** B2 — güvenli, küçük deneme görevleri: ilk kullanım eşiğini düşürür. */
+  const addStarterTasks = useCallback(() => {
+    const dir = activeProjectRef.current
+      ? (projects.find((p) => p.id === activeProjectRef.current)?.dir ?? '')
+      : ''
+    if (!dir) return
+    const now = Date.now()
+    const mk = (
+      title: string,
+      description: string,
+      role: Task['role'],
+      taskType: TaskType
+    ): Task => ({
+      id: crypto.randomUUID(),
+      title,
+      description,
+      projectDir: dir,
+      status: 'backlog',
+      role,
+      taskType,
+      useWorktree: false,
+      createdAt: now,
+      updatedAt: now
+    })
+    setTasks((prev) => [
+      ...prev,
+      mk(
+        'Deneme: depoyu keşfet',
+        'Bu depoyu incele ve mimariyi madde madde özetle: ana modüller, veri akışı, giriş noktaları, dikkat çeken teknik borç.',
+        'scout',
+        'chore'
+      ),
+      mk(
+        'Deneme: README gözden geçir',
+        'README (yoksa oluştur) dosyasını gözden geçir: kurulum ve çalıştırma adımlarını doğrula, eksikleri tamamla, dili sadeleştir.',
+        'free',
+        'chore'
+      ),
+      mk(
+        'Deneme: küçük bir iyileştirme',
+        'Kod tabanında küçük ama gerçek bir iyileştirme bul ve uygula (ör. belirsiz bir değişken adı, eksik hata mesajı, tekrar eden küçük bir blok). Kapsamı tek dosyada tut.',
+        'free',
+        'refactor'
+      )
+    ])
+    setView('board')
+  }, [projects])
 
   const deleteTask = useCallback((id: string) => {
     setTasks((prev) => {
@@ -1087,6 +1139,11 @@ export default function App(): JSX.Element {
 
       {/* Kişisel koçluk kartları — yalnızca bu makinenin kullanıcısına. */}
       <CoachingCards />
+
+      {/* B2 — ilk açılış turu. */}
+      {!tourDone && (
+        <Onboarding onAddStarterTasks={addStarterTasks} onFinish={() => setTourDone(true)} />
+      )}
     </div>
   )
 }

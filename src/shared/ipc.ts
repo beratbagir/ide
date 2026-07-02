@@ -189,6 +189,8 @@ export interface PersistedWorkspace {
 export interface UiState {
   theme?: string
   sidebarOpen?: boolean
+  /** İlk açılış turu tamamlandı mı (B2)? */
+  tourDone?: boolean
   projects?: PersistedProject[]
   activeProjectId?: string
   workspaces?: PersistedWorkspace[]
@@ -305,6 +307,7 @@ export type MetricKey =
   | 'abandoned_share' // merge olmadan terk edilen görev payı
   | 'cache_noread' // cache yazıp hiç okumayan oturum payı
   | 'budget' // kişisel haftalık bütçe eşiği (C2 — kişinin KENDİ koyduğu limit)
+  | 'adoption' // uzun süredir kullanmama — nazik hatırlatma (B2)
 
 /** Görev yaşam döngüsü olayı — Kaynak C (uygulamanın kendi verisi). */
 export interface AnalyticsTaskEvent {

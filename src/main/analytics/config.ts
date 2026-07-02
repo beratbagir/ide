@@ -3,8 +3,8 @@ import { join } from 'path'
 import os from 'os'
 import type { MetricKey, TaskType } from '../../shared/ipc'
 
-/** Sapma kurallarıyla yönetilen metrikler (budget hariç — o mutlak limittir). */
-export type RuleMetricKey = Exclude<MetricKey, 'budget'>
+/** Sapma kurallarıyla yönetilen metrikler (budget/adoption hariç — onlar özel). */
+export type RuleMetricKey = Exclude<MetricKey, 'budget' | 'adoption'>
 
 // Verimlilik katmanının yapılandırması — userData/analytics-config.json.
 // TALIMAT-verimlilik.md §4: eşikler sabit kodlanmaz, buradan değiştirilir.
@@ -70,6 +70,8 @@ export interface AnalyticsConfig {
   /** Aynı metrik için yeni kart açılmadan önce beklenecek süre (saat). */
   coachingCooldownHours: number
   rules: Record<RuleMetricKey, RuleConfig>
+  /** B2 — bu kadar gün hiç kullanım yoksa nazik hatırlatma (0 = kapalı). */
+  adoptionReminderDays: number
   /** C2 — kişisel bütçe uyarısı (kişinin kendi koyduğu haftalık limit). */
   budget: {
     /** Haftalık tahmini harcama limiti (USD). null = uyarı kapalı. */
@@ -180,6 +182,7 @@ export function defaultConfig(): AnalyticsConfig {
     windowDays: 7,
     evalIntervalMinutes: 60,
     coachingCooldownHours: 24,
+    adoptionReminderDays: 7,
     budget: { weeklyUsd: null, warnRatio: 0.8 },
     rules: DEFAULT_RULES
   }
