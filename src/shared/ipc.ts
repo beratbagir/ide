@@ -25,6 +25,7 @@ export const IPC = {
   FS_WRITE: 'fs:write',
   GIT_SHOW: 'git:show',
   WT_STATUS: 'git:wtStatus',
+  POLICY_GET: 'policy:get',
   ANALYTICS_DASHBOARD: 'analytics:dashboard',
   ANALYTICS_CARDS: 'analytics:cards',
   ANALYTICS_DISMISS: 'analytics:dismissCard',
@@ -126,6 +127,8 @@ export interface Task {
   role?: TaskRole
   /** Görev tipi — metrik normalizasyonu için (varsayılan: feature). */
   taskType?: TaskType
+  /** Görev için açıkça seçilen model ('' = otomatik/politika). */
+  model?: string
   /** Bu görevin sahip olduğu dosyalar — başka görev bunlara dokunamaz. */
   ownedFiles?: string[]
   /** Coordinator tarafından üretildiyse ait olduğu swarm kimliği. */
@@ -230,6 +233,31 @@ export interface FileReadResult {
 export interface FileWriteResult {
   ok: boolean
   error?: string
+}
+
+// ── Proje politikası ────────────────────────────────
+
+/**
+ * Model yönlendirme politikası (C1) — basit/mekanik işleri ucuz modele,
+ * Opus'u zor muhakemeye yönlendirir. `.workspace/policy.json` → modelPolicy.
+ */
+export interface ModelPolicy {
+  /** 'suggest' → yalnızca öner (geliştirici seçebilir); 'enforce' → zorla. */
+  mode: 'suggest' | 'enforce'
+  /** Görev tipi → model (örn. chore: 'haiku'). */
+  byTaskType?: Partial<Record<TaskType, string>>
+  /** Tip eşleşmezse kullanılacak model. */
+  default?: string
+}
+
+/** Renderer'a taşınan politika özeti (dosya: .workspace/policy.json). */
+export interface ProjectPolicyView {
+  exists: boolean
+  path: string
+  gateEnabled: boolean
+  /** Tanımlı kalite kontrolü adları (A1). */
+  checkNames: string[]
+  modelPolicy: ModelPolicy | null
 }
 
 // ── Verimlilik analitiği ────────────────────────────

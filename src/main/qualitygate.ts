@@ -1,7 +1,7 @@
 import { spawn } from 'child_process'
 import { promises as fsp } from 'fs'
 import { join } from 'path'
-import type { GateCheck, GateResult } from '../shared/ipc'
+import type { GateCheck, GateResult, ModelPolicy, ProjectPolicyView } from '../shared/ipc'
 
 // Otomatik kalite kapısı (A1): Reviewer bir görevi onaylamadan önce worktree
 // üzerinde OBJEKTİF kontroller koşar — lint, tip, test, güvenlik taraması.
@@ -19,6 +19,8 @@ export interface ProjectPolicy {
   checks?: Record<string, string | false>
   /** Kontrol başına zaman aşımı (saniye). */
   checkTimeoutSec?: number
+  /** Model yönlendirme politikası (C1). */
+  modelPolicy?: ModelPolicy
   // A2 ile genişler: dod kuralları vb.
   [key: string]: unknown
 }
@@ -113,6 +115,26 @@ export async function runQualityGate(worktreePath: string, projectDir: string): 
     ok: checks.every((c) => c.ok),
     checks,
     policyPath: policyPath(projectDir)
+  }
+}
+
+/** Politikanın renderer'a taşınan güvenli özeti. */
+export async function policyView(projectDir: string): Promise<ProjectPolicyView> {
+  const policy = await loadPolicy(projectDir)
+  const mp = policy?.modelPolicy
+  return {
+    exists: policy !== null,
+    path: policyPath(projectDir),
+    gateEnabled: policy?.gateEnabled !== false && !!policy?.checks,
+    checkNames: policy?.checks
+      ? Object.entries(policy.checks)
+          .filter(([, v]) => typeof v === 'string' && v.trim() !== '')
+          .map(([k]) => k)
+      : [],
+    modelPolicy:
+      mp && (mp.mode === 'suggest' || mp.mode === 'enforce')
+        ? { mode: mp.mode, byTaskType: mp.byTaskType ?? {}, default: mp.default }
+        : null
   }
 }
 

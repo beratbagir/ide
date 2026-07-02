@@ -15,6 +15,7 @@ import {
   type PtyDataPayload,
   type PtyExitPayload,
   type MergeResult,
+  type ProjectPolicyView,
   type ReviewRunResult,
   type SwarmPlanResult,
   type WorktreeAddResult,
@@ -99,6 +100,9 @@ const api = {
     ipcRenderer.invoke(IPC.GIT_SHOW, { dir, relPath }),
 
   wtStatus: (dir: string): Promise<string[]> => ipcRenderer.invoke(IPC.WT_STATUS, dir),
+
+  policyGet: (projectDir: string): Promise<ProjectPolicyView> =>
+    ipcRenderer.invoke(IPC.POLICY_GET, projectDir),
 
   // ── Verimlilik analitiği ──────────────────────────
 

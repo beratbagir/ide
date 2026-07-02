@@ -7,6 +7,7 @@ import { AnalyticsService } from './analytics'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
+import { policyView } from './qualitygate'
 import {
   IPC,
   type AnalyticsTaskEvent,
@@ -194,6 +195,8 @@ app.whenReady().then(() => {
     (_e, { projectDir, branch }: { projectDir: string; branch: string }) =>
       mergeTaskBranch(projectDir, branch)
   )
+
+  ipcMain.handle(IPC.POLICY_GET, (_e, projectDir: string) => policyView(projectDir))
 
   ipcMain.handle(IPC.ANALYTICS_DASHBOARD, () => analytics?.dashboard())
   ipcMain.handle(IPC.ANALYTICS_CARDS, () => analytics?.cards() ?? [])
