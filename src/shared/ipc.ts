@@ -26,6 +26,8 @@ export const IPC = {
   GIT_SHOW: 'git:show',
   WT_STATUS: 'git:wtStatus',
   POLICY_GET: 'policy:get',
+  PROMPTS_LIST: 'prompts:list',
+  PROMPTS_SEED: 'prompts:seed',
   ANALYTICS_DASHBOARD: 'analytics:dashboard',
   ANALYTICS_CARDS: 'analytics:cards',
   ANALYTICS_DISMISS: 'analytics:dismissCard',
@@ -258,6 +260,14 @@ export interface ProjectPolicyView {
   /** Tanımlı kalite kontrolü adları (A1). */
   checkNames: string[]
   modelPolicy: ModelPolicy | null
+}
+
+// ── Prompt kütüphanesi (B1) ─────────────────────────
+
+/** `.workspace/prompts/*.md` içindeki paylaşılan şablon. */
+export interface PromptTemplate {
+  name: string
+  path: string
 }
 
 // ── Verimlilik analitiği ────────────────────────────

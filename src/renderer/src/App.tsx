@@ -700,6 +700,27 @@ export default function App(): JSX.Element {
     }
   }, [])
 
+  /**
+   * B1 — şablonu aktif panele yazar. Bracketed paste ile: kabuk ya da
+   * Claude oturumu çok satırlı metni tek yapıştırma olarak alır, satırlar
+   * komut gibi çalışmaz; göndermek geliştiricinin Enter'ına kalır.
+   */
+  const usePromptTemplate = useCallback(async (path: string) => {
+    const target = focusedId
+    if (!target) {
+      window.alert('Önce bir terminal paneline odaklan — şablon oraya yazılacak.')
+      return
+    }
+    const res = await window.api.fsRead(path)
+    if (!res.ok || res.content === undefined) {
+      window.alert(`Şablon okunamadı:\n${res.error}`)
+      return
+    }
+    const text = res.content.replace(/\r\n/g, '\n').trimEnd()
+    window.api.ptyWrite(target, `\x1b[200~${text}\x1b[201~`)
+    setView('terminals')
+  }, [focusedId])
+
   // ── Editör ───────────────────────────────────────
 
   const openFile = useCallback((path: string) => {
@@ -977,6 +998,7 @@ export default function App(): JSX.Element {
             onSelectWorkspace={selectProjectWorkspace}
             onOpenPane={addPaneAt}
             onOpenFile={openFile}
+            onUsePrompt={(path) => void usePromptTemplate(path)}
           />
         )}
 

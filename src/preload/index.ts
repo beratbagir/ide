@@ -16,6 +16,7 @@ import {
   type PtyExitPayload,
   type MergeResult,
   type ProjectPolicyView,
+  type PromptTemplate,
   type ReviewRunResult,
   type SwarmPlanResult,
   type WorktreeAddResult,
@@ -103,6 +104,12 @@ const api = {
 
   policyGet: (projectDir: string): Promise<ProjectPolicyView> =>
     ipcRenderer.invoke(IPC.POLICY_GET, projectDir),
+
+  promptsList: (projectDir: string): Promise<PromptTemplate[]> =>
+    ipcRenderer.invoke(IPC.PROMPTS_LIST, projectDir),
+
+  promptsSeed: (projectDir: string): Promise<PromptTemplate[]> =>
+    ipcRenderer.invoke(IPC.PROMPTS_SEED, projectDir),
 
   // ── Verimlilik analitiği ──────────────────────────
 
