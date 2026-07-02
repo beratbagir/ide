@@ -175,6 +175,7 @@ function TrendChart({
 
 // Kart anahtarı → "bu sayının kaldıracı ne" açıklaması (aksiyonsuz sayı olmasın).
 const CARD_HINT: Record<string, string> = {
+  team_cost: 'Tahmini ekip toplamı (yönsel) — kişi kırılımı gösterilmez; kişisel bütçe uyarısı herkese kendi kartında gider.',
   cache_hit: 'Yapılandırma sağlığının tek en iyi göstergesi — cache okuması normal girdiden ~%90 ucuz.',
   accept_rate: 'Reddedilen çıktı, boşa harcanan token demektir.',
   retry_rate: 'Başarısız araç çağrıları + reddedilen düzenlemeler / istek.',

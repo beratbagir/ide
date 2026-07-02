@@ -3,6 +3,9 @@ import { join } from 'path'
 import os from 'os'
 import type { MetricKey, TaskType } from '../../shared/ipc'
 
+/** Sapma kurallarıyla yönetilen metrikler (budget hariç — o mutlak limittir). */
+export type RuleMetricKey = Exclude<MetricKey, 'budget'>
+
 // Verimlilik katmanının yapılandırması — userData/analytics-config.json.
 // TALIMAT-verimlilik.md §4: eşikler sabit kodlanmaz, buradan değiştirilir.
 // Hiçbir yerde mutlak "en fazla X token" hedefi yoktur; her kural kişinin
@@ -66,10 +69,17 @@ export interface AnalyticsConfig {
   evalIntervalMinutes: number
   /** Aynı metrik için yeni kart açılmadan önce beklenecek süre (saat). */
   coachingCooldownHours: number
-  rules: Record<MetricKey, RuleConfig>
+  rules: Record<RuleMetricKey, RuleConfig>
+  /** C2 — kişisel bütçe uyarısı (kişinin kendi koyduğu haftalık limit). */
+  budget: {
+    /** Haftalık tahmini harcama limiti (USD). null = uyarı kapalı. */
+    weeklyUsd: number | null
+    /** Bu orana ulaşınca uyar (0.8 = %80). */
+    warnRatio: number
+  }
 }
 
-const DEFAULT_RULES: Record<MetricKey, RuleConfig> = {
+const DEFAULT_RULES: Record<RuleMetricKey, RuleConfig> = {
   // Örnek tetikleyici (TALIMAT §4): cache isabeti kişisel tabanın %40 altına
   // düşer VE haftalık girdi token'ı %25+ artarsa.
   cache_hit: {
@@ -170,6 +180,7 @@ export function defaultConfig(): AnalyticsConfig {
     windowDays: 7,
     evalIntervalMinutes: 60,
     coachingCooldownHours: 24,
+    budget: { weeklyUsd: null, warnRatio: 0.8 },
     rules: DEFAULT_RULES
   }
 }
@@ -188,12 +199,13 @@ export function loadConfig(userDataDir: string): AnalyticsConfig {
       ...raw,
       identity: { ...def.identity, ...raw.identity },
       collector: { ...def.collector, ...raw.collector },
+      budget: { ...def.budget, ...raw.budget },
       rules: Object.fromEntries(
-        (Object.keys(def.rules) as MetricKey[]).map((k) => [
+        (Object.keys(def.rules) as RuleMetricKey[]).map((k) => [
           k,
           { ...def.rules[k], ...(raw.rules?.[k] ?? {}) }
         ])
-      ) as Record<MetricKey, RuleConfig>
+      ) as Record<RuleMetricKey, RuleConfig>
     }
   } catch {
     return def

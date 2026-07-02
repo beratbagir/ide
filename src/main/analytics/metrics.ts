@@ -346,6 +346,16 @@ export function buildDashboard(
 
   const cards: MetricCardData[] = [
     {
+      // C2 — yönetici ekip harcamasını görür (toplam; kişi kırılımı YOK).
+      key: 'team_cost',
+      label: 'Ekip harcaması (7 gün)',
+      value: cur.cost > 0 ? cur.cost : null,
+      unit: 'usd',
+      trend: trend(byDay, days, (s) => (s.cost > 0 ? s.cost : null)),
+      higherIsBetter: false,
+      delta: deltaOf(cur.cost || null, prev.cost || null)
+    },
+    {
       key: 'cache_hit',
       label: 'Cache isabet oranı',
       value: cacheHit(cur),

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import type { MetricKey } from '../../shared/ipc'
-import type { AnalyticsConfig, RuleConfig } from './config'
+import type { AnalyticsConfig, RuleConfig, RuleMetricKey } from './config'
 import type { AnalyticsDb } from './db'
 import {
   acceptRate,
@@ -96,6 +96,15 @@ const COACHING: Record<MetricKey, { title: string; diagnosis: string; tips: stri
       'Kısa işlerde bile aynı oturumda kal — ilk isabet yazma primini geri kazandırır (5 dk TTL).',
       'Dakikalara yayılan çoklu-agent akışlarında paylaşılan sabit bağlam için 1 saatlik TTL düşün.'
     ]
+  },
+  budget: {
+    title: 'Haftalık bütçene yaklaşıyorsun',
+    diagnosis: 'Bu haftaki tahmini harcaman, kendi koyduğun limite yaklaştı.',
+    tips: [
+      'Kalan işler rutinse Haiku/Sonnet ile devam et.',
+      'Büyük keşif işlerini haftaya planla ya da kapsamı daralt.',
+      'Limit sana ait — analytics-config.json → budget bölümünden ayarlanır.'
+    ]
   }
 }
 
@@ -123,7 +132,8 @@ export class Coach {
   evaluate(): void {
     const cfg = this.cfg()
     const userId = cfg.identity.userId
-    for (const key of Object.keys(cfg.rules) as MetricKey[]) {
+    this.checkBudget(cfg, userId)
+    for (const key of Object.keys(cfg.rules) as RuleMetricKey[]) {
       const rule = cfg.rules[key]
       if (!rule.enabled) continue
       for (const sample of this.samples(key, rule, userId)) {
@@ -140,8 +150,37 @@ export class Coach {
     }
   }
 
+  /**
+   * C2 — bütçe uyarısı: kişinin KENDİ koyduğu haftalık limite (config)
+   * yaklaşınca kart aç. Kimseye dışarıdan hedef dayatılmaz; limit boşsa
+   * kontrol tamamen kapalıdır.
+   */
+  private checkBudget(cfg: AnalyticsConfig, userId: string): void {
+    const limit = cfg.budget.weeklyUsd
+    if (limit === null || limit <= 0) return
+    const spent = sumDaily(this.db, daysAgo(6), daysAgo(0), userId).cost
+    if (spent < limit * cfg.budget.warnRatio) return
+    if (this.db.hasOpenCard(userId, 'budget')) return
+    const last = this.db.lastCardAt(userId, 'budget')
+    if (last !== null && Date.now() - last < cfg.coachingCooldownHours * 3600_000) return
+
+    const c = COACHING.budget
+    this.db.insertCard({
+      id: randomUUID(),
+      user_id: userId,
+      metric: 'budget',
+      diagnosis: `${c.diagnosis} (7 günde ~$${spent.toFixed(2)} / limit $${limit.toFixed(2)})`,
+      tips: JSON.stringify(c.tips),
+      value: spent / limit,
+      baseline: cfg.budget.warnRatio,
+      team_median: null,
+      unit: 'ratio',
+      created_at: Date.now()
+    })
+  }
+
   /** Metrik örnekleri — byTaskType kurallar görev tipi başına ayrı örnek verir. */
-  private samples(key: MetricKey, rule: RuleConfig, userId: string): MetricSample[] {
+  private samples(key: RuleMetricKey, rule: RuleConfig, userId: string): MetricSample[] {
     const cfg = this.cfg()
     const w = cfg.windowDays
     const baseDays = cfg.baselineWeeks * 7
