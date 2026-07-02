@@ -138,6 +138,7 @@ export default function App(): JSX.Element {
   const [tourDone, setTourDone] = useState(true) // yükleme bitene dek tur gösterme
   const editorSeq = useRef(0)
   const panesRef = useRef<Pane[]>([])
+  const tasksRef = useRef<Task[]>([])
   const activeProjectRef = useRef('')
   const activeWsRef = useRef('')
 
@@ -151,6 +152,9 @@ export default function App(): JSX.Element {
   useEffect(() => {
     panesRef.current = panes
   }, [panes])
+  useEffect(() => {
+    tasksRef.current = tasks
+  }, [tasks])
   useEffect(() => {
     activeProjectRef.current = activeProjectId
   }, [activeProjectId])
@@ -327,6 +331,7 @@ export default function App(): JSX.Element {
         if (t.paneId === id && t.status === 'in_progress') {
           // Çalışan ajan yarıda kesildi — iptal oranı sinyali (Kaynak C).
           window.api.analyticsTaskEvent({ taskId: t.id, event: 'cancel' })
+          window.api.notifySend('review_needed', `👀 İnceleme bekliyor: "${t.title}"`)
           return { ...t, status: 'review', paneId: undefined, updatedAt: Date.now() }
         }
         return t
@@ -852,6 +857,19 @@ export default function App(): JSX.Element {
     } finally {
       setMergingId(null)
     }
+  }, [])
+
+  // B4 — ajan takıldı sinyali: görev sürerken panelin pty'si sonlanırsa.
+  useEffect(() => {
+    return window.api.onPtyExit(({ id, exitCode }) => {
+      const task = tasksRef.current.find((t) => t.paneId === id && t.status === 'in_progress')
+      if (task) {
+        window.api.notifySend(
+          'agent_stuck',
+          `⚠ Ajan oturumu sonlandı: "${task.title}" (çıkış kodu ${exitCode}) — panel hâlâ açık, göreve bakmak gerekebilir.`
+        )
+      }
+    })
   }, [])
 
   // ── Klavye kısayolları ───────────────────────────

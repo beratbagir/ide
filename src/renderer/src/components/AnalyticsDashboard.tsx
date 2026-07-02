@@ -247,6 +247,13 @@ export function AnalyticsDashboard({ visible, onOpenConfig }: Props): JSX.Elemen
           )}
           <button
             className="btn"
+            title="Slack/Teams webhook bildirimlerini yapılandır (B4)"
+            onClick={() => void window.api.notifyConfig().then(onOpenConfig)}
+          >
+            🔔 Bildirimler
+          </button>
+          <button
+            className="btn"
             title="Denetim izini JSONL olarak dışa aktar (C3)"
             onClick={() =>
               void window.api.auditExport().then((r) => {

@@ -133,7 +133,13 @@ const api = {
   analyticsInfo: (): Promise<AnalyticsInfo> => ipcRenderer.invoke(IPC.ANALYTICS_INFO),
 
   auditExport: (): Promise<{ ok: boolean; count?: number; path?: string; error?: string }> =>
-    ipcRenderer.invoke(IPC.AUDIT_EXPORT)
+    ipcRenderer.invoke(IPC.AUDIT_EXPORT),
+
+  notifySend: (event: string, text: string): void =>
+    ipcRenderer.send(IPC.NOTIFY_SEND, { event, text }),
+
+  /** Bildirim yapılandırma dosyasını (yoksa oluşturup) yolunu döndürür. */
+  notifyConfig: (): Promise<string> => ipcRenderer.invoke(IPC.NOTIFY_CONFIG)
 }
 
 export type Api = typeof api
