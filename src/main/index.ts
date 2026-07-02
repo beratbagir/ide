@@ -7,7 +7,14 @@ import { AnalyticsService } from './analytics'
 import { scanCacheHealth } from './analytics/cachehealth'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
-import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
+import {
+  initBoard,
+  initDecisionLog,
+  mergeTaskBranch,
+  planSwarm,
+  runReview,
+  type ReviewArgs
+} from './agents'
 import { ensurePolicyFile, policyView } from './qualitygate'
 import { listPrompts, seedPrompts } from './prompts'
 import { listRecipes } from './recipes'
@@ -266,6 +273,7 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.PROMPTS_LIST, (_e, projectDir: string) => listPrompts(projectDir))
   ipcMain.handle(IPC.PROMPTS_SEED, (_e, projectDir: string) => seedPrompts(projectDir))
   ipcMain.handle(IPC.RECIPES_LIST, (_e, projectDir: string) => listRecipes(projectDir))
+  ipcMain.handle(IPC.DLOG_INIT, (_e, projectDir: string) => initDecisionLog(projectDir))
 
   // B4 — bildirimler: renderer olay yollar, süzme/gönderme main'de.
   ipcMain.on(IPC.NOTIFY_SEND, (_e, { event, text }: { event: NotifyEvent; text: string }) =>

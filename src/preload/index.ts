@@ -119,6 +119,10 @@ const api = {
   recipesList: (projectDir: string): Promise<Recipe[]> =>
     ipcRenderer.invoke(IPC.RECIPES_LIST, projectDir),
 
+  /** Karar günlüğünü (yoksa oluşturup) yolunu döndürür (D1). */
+  decisionLogInit: (projectDir: string): Promise<string> =>
+    ipcRenderer.invoke(IPC.DLOG_INIT, projectDir),
+
   // ── Verimlilik analitiği ──────────────────────────
 
   analyticsDashboard: (): Promise<DashboardData> =>

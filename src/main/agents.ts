@@ -157,6 +157,34 @@ export async function initBoard(projectDir: string, mission: string): Promise<Bo
   }
 }
 
+// ── Kalıcı karar günlüğü (D1) ───────────────────────
+
+/**
+ * Projenin kalıcı karar/bağlam günlüğünü hazırlar: `.workspace/karar-gunlugu.md`
+ * (repo İÇİNDE → git'e commit edilebilir). Ajanlar aynı kararları tekrar
+ * tekrar türetmesin diye her görev talimatına yolu işlenir. Worktree'lerde
+ * çalışan ajanlara ANA kopyanın mutlak yolu verilir — günlük tektir.
+ */
+export async function initDecisionLog(projectDir: string): Promise<string> {
+  const path = join(projectDir, '.workspace', 'karar-gunlugu.md')
+  try {
+    await fsp.access(path)
+  } catch {
+    await fsp.mkdir(join(projectDir, '.workspace'), { recursive: true })
+    await fsp.writeFile(
+      path,
+      '# Karar Günlüğü\n\n' +
+        'Bu dosya projenin kalıcı karar/bağlam günlüğüdür. Ajanlar işe başlamadan\n' +
+        'önce okur; sonraki görevleri etkileyecek kararları (mimari seçimler,\n' +
+        'adlandırmalar, varsayımlar, bilinçli ödünler) kısa maddeler halinde sonuna\n' +
+        'ekler. İnsanlar da düzenleyebilir; git ile birlikte yaşar.\n\n' +
+        '## Kararlar\n',
+      'utf8'
+    )
+  }
+  return path
+}
+
 // ── Reviewer ────────────────────────────────────────
 
 const DIFF_LIMIT = 40_000
