@@ -253,6 +253,15 @@ export function Sidebar({
             Prompt kütüphanesi
           </span>
           <span className="pane-actions">
+            <button
+              className="icon-btn"
+              title="Karar günlüğünü aç (.workspace/karar-gunlugu.md) — ajanların kalıcı karar/bağlam dosyası"
+              onClick={() =>
+                void window.api.decisionLogInit(projectDir).then((p) => onOpenFile(p))
+              }
+            >
+              📓
+            </button>
             <button className="icon-btn" title="Yeni şablon" onClick={() => void newPrompt()}>
               ＋
             </button>

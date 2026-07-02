@@ -30,6 +30,7 @@ export const IPC = {
   PROMPTS_LIST: 'prompts:list',
   PROMPTS_SEED: 'prompts:seed',
   RECIPES_LIST: 'recipes:list',
+  DLOG_INIT: 'dlog:init',
   NOTIFY_SEND: 'notify:send',
   NOTIFY_CONFIG: 'notify:config',
   ANALYTICS_DASHBOARD: 'analytics:dashboard',

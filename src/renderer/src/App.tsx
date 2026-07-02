@@ -94,7 +94,7 @@ function safeModel(m: string): string {
  * `claude '<prompt>'` komutu üretir. Tek tırnak içinde her şey literaldir;
  * içerideki tek tırnaklar ikilenir.
  */
-function buildClaudeCommand(task: Task, model?: string): string {
+function buildClaudeCommand(task: Task, model?: string, decisionLog?: string): string {
   let text = `${task.title}${task.description ? ' — ' + task.description : ''}`
 
   if (task.role === 'builder') {
@@ -105,6 +105,11 @@ function buildClaudeCommand(task: Task, model?: string): string {
     text = `Rolün: BUILDER. Görevin yalnızca aşağıdaki işi yapmak.${files} İş bitince değişiklikleri commit'le. Görev: ${text}`
   } else if (task.role === 'scout') {
     text = `Rolün: SCOUT. SALT-OKUNUR keşif/araştırma yap — hiçbir dosyayı değiştirme, hiçbir komutla durum bozma. Sonunda bulgularını madde madde raporla. Görev: ${text}`
+  }
+
+  // D1 — kalıcı karar günlüğü: aynı kararlar yeniden türetilmesin.
+  if (decisionLog) {
+    text += ` KARAR GÜNLÜĞÜ: ${decisionLog} — projenin kalıcı karar/bağlam günlüğü (ana kopyanın mutlak yolu; worktree'dekine değil buna yaz). İşe başlamadan önce oku, orada verilmiş kararları yeniden tartışma. Sonraki görevleri etkileyecek kararlarını (mimari seçim, adlandırma, varsayım, bilinçli ödün) kısa maddeler halinde dosyanın SONUNA ekle. Bu dosya, dosya sahipliği kuralından muaftır.`
   }
 
   // Ortak bülten panosu — ajanlar arası iletişimin tek kanalı.
@@ -595,12 +600,20 @@ export default function App(): JSX.Element {
       model = task.model || undefined
     }
 
+    // D1 — karar günlüğü: yoksa oluştur, talimat yoluna işle.
+    let decisionLog: string | undefined
+    try {
+      decisionLog = await window.api.decisionLogInit(task.projectDir)
+    } catch {
+      decisionLog = undefined
+    }
+
     const pane: Pane = {
       id: crypto.randomUUID(),
       wsId,
       cwd,
       title: task.title,
-      autoCmd: buildClaudeCommand(task, model),
+      autoCmd: buildClaudeCommand(task, model, decisionLog),
       taskId: task.id,
       taskType: task.taskType,
       model
