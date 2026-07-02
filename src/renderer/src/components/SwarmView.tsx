@@ -26,6 +26,8 @@ interface Props {
   onDeleteSwarm: () => void
   onGoToPane: (task: Task) => void
   onDirect: (paneIds: string[], text: string) => void
+  /** Görevin worktree diff'ini editörde açar. */
+  onShowDiff: (task: Task) => void
 }
 
 type NodeStatus = 'queued' | 'running' | 'review' | 'done'
@@ -78,7 +80,8 @@ export function SwarmView({
   onDeleteTask,
   onDeleteSwarm,
   onGoToPane,
-  onDirect
+  onDirect,
+  onShowDiff
 }: Props): JSX.Element {
   const [mission, setMission] = useState('')
   const [dir, setDir] = useState('')
@@ -331,6 +334,15 @@ export function SwarmView({
               {selected.paneId && paneIds.has(selected.paneId) && (
                 <button className="btn" onClick={() => onGoToPane(selected)}>
                   ▣ Panele git
+                </button>
+              )}
+              {selected.worktreePath && (
+                <button
+                  className="btn"
+                  title="HEAD ↔ worktree değişikliklerini yan yana karşılaştır"
+                  onClick={() => onShowDiff(selected)}
+                >
+                  ± Diff
                 </button>
               )}
               {selected.status === 'review' && selected.worktreePath && (

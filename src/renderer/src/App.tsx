@@ -3,6 +3,7 @@ import { TerminalPane } from './components/TerminalPane'
 import { Board } from './components/Board'
 import { Sidebar } from './components/Sidebar'
 import { SwarmView } from './components/SwarmView'
+import { EditorPanel, type EditorRequest } from './components/EditorPanel'
 import type { Swarm, Task, TaskStatus } from '../../shared/ipc'
 
 interface Pane {
@@ -13,7 +14,7 @@ interface Pane {
   autoCmd?: string
 }
 
-type View = 'terminals' | 'board' | 'swarm'
+type View = 'terminals' | 'board' | 'swarm' | 'editor'
 
 const MAX_PANES = 6
 
@@ -65,6 +66,8 @@ export default function App(): JSX.Element {
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [mergingId, setMergingId] = useState<string | null>(null)
   const [planningSwarm, setPlanningSwarm] = useState(false)
+  const [editorRequest, setEditorRequest] = useState<EditorRequest | null>(null)
+  const editorSeq = useRef(0)
   const panesRef = useRef<Pane[]>([])
 
   useEffect(() => {
@@ -275,6 +278,30 @@ export default function App(): JSX.Element {
     }
   }, [])
 
+  // ── Editör ───────────────────────────────────────
+
+  const openFile = useCallback((path: string) => {
+    editorSeq.current += 1
+    setEditorRequest({ seq: editorSeq.current, kind: 'file', path })
+    setView('editor')
+  }, [])
+
+  /** Görevin worktree diff'ini yan yana karşılaştırmada açar. */
+  const showDiff = useCallback((task: Task) => {
+    if (!task.worktreePath) {
+      window.alert('Bu görevin worktree kaydı yok — diff yalnızca izole görevlerde gösterilebilir.')
+      return
+    }
+    editorSeq.current += 1
+    setEditorRequest({
+      seq: editorSeq.current,
+      kind: 'diff',
+      worktreePath: task.worktreePath,
+      title: task.title
+    })
+    setView('editor')
+  }, [])
+
   /** İnceleme kapısı: Reviewer ajanını görevin worktree'sinde çalıştırır. */
   const reviewTask = useCallback(async (task: Task) => {
     if (!task.worktreePath) {
@@ -359,6 +386,12 @@ export default function App(): JSX.Element {
           >
             🐝 Swarm
           </button>
+          <button
+            className={`tab${view === 'editor' ? ' tab-active' : ''}`}
+            onClick={() => setView('editor')}
+          >
+            Editör
+          </button>
         </nav>
         <div className="toolbar-project" title="Yeni paneller bu klasörde açılır">
           <button className="btn" onClick={pickFolder}>
@@ -384,6 +417,7 @@ export default function App(): JSX.Element {
             projectDir={projectDir}
             refreshToken={gitRefreshToken}
             onOpenPane={addPaneAt}
+            onOpenFile={openFile}
           />
         )}
 
@@ -422,6 +456,7 @@ export default function App(): JSX.Element {
             onStart={(task) => void startTask(task)}
             onReview={(task) => void reviewTask(task)}
             onMerge={(task) => void mergeTask(task)}
+            onShowDiff={showDiff}
           />
         )}
 
@@ -444,8 +479,12 @@ export default function App(): JSX.Element {
             onDeleteSwarm={deleteSwarm}
             onGoToPane={goToPane}
             onDirect={directTo}
+            onShowDiff={showDiff}
           />
         )}
+
+        {/* Editör: sekme değişince unmount edilmez — açık dosyalar korunur. */}
+        <EditorPanel request={editorRequest} visible={view === 'editor'} />
       </div>
     </div>
   )

@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
   type AppState,
+  type FileReadResult,
+  type FileWriteResult,
   type FsEntry,
   type GitInfo,
   type PtyCreateOptions,
@@ -75,7 +77,17 @@ const api = {
     ipcRenderer.invoke(IPC.REVIEW_RUN, args),
 
   mergeTask: (projectDir: string, branch: string): Promise<MergeResult> =>
-    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch })
+    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch }),
+
+  fsRead: (path: string): Promise<FileReadResult> => ipcRenderer.invoke(IPC.FS_READ, path),
+
+  fsWrite: (path: string, content: string): Promise<FileWriteResult> =>
+    ipcRenderer.invoke(IPC.FS_WRITE, { path, content }),
+
+  gitShow: (dir: string, relPath: string): Promise<string> =>
+    ipcRenderer.invoke(IPC.GIT_SHOW, { dir, relPath }),
+
+  wtStatus: (dir: string): Promise<string[]> => ipcRenderer.invoke(IPC.WT_STATUS, dir)
 }
 
 export type Api = typeof api

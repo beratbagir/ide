@@ -13,6 +13,7 @@ interface Props {
   onStart: (task: Task) => void
   onReview: (task: Task) => void
   onMerge: (task: Task) => void
+  onShowDiff: (task: Task) => void
 }
 
 const COLUMNS: { key: TaskStatus; label: string }[] = [
@@ -44,7 +45,8 @@ export function Board({
   onMove,
   onStart,
   onReview,
-  onMerge
+  onMerge,
+  onShowDiff
 }: Props): JSX.Element {
   // Tekil görev formu
   const [showForm, setShowForm] = useState(false)
@@ -243,6 +245,15 @@ export function Board({
                             onClick={() => onStart(task)}
                           >
                             ▶ Başlat
+                          </button>
+                        )}
+                        {task.status === 'review' && task.worktreePath && (
+                          <button
+                            className="btn"
+                            title="Değişiklikleri yan yana karşılaştır"
+                            onClick={() => onShowDiff(task)}
+                          >
+                            ±
                           </button>
                         )}
                         {task.status === 'review' && task.worktreePath && (

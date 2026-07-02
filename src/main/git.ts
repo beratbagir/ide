@@ -16,6 +16,40 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim()
 }
 
+/** trim'siz sürüm — dosya içeriği gibi bayt bayt korunması gereken çıktılar için. */
+async function gitRaw(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await run('git', ['-C', cwd, ...args], {
+    windowsHide: true,
+    maxBuffer: 16 * 1024 * 1024
+  })
+  return stdout
+}
+
+/** HEAD'deki dosya içeriği; yeni (HEAD'de olmayan) dosyalar için boş döner. */
+export async function gitShowHead(dir: string, relPath: string): Promise<string> {
+  try {
+    return await gitRaw(dir, 'show', `HEAD:${relPath.replace(/\\/g, '/')}`)
+  } catch {
+    return ''
+  }
+}
+
+/** Çalışma kopyasındaki değişen dosyaların listesi (untracked dahil). */
+export async function statusFiles(dir: string): Promise<string[]> {
+  try {
+    const out = await git(dir, 'status', '--porcelain')
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const path = line.slice(3).trim()
+        return path.includes(' -> ') ? path.split(' -> ')[1] : path
+      })
+  } catch {
+    return []
+  }
+}
+
 function errMessage(e: unknown): string {
   // git hataları stderr'e yazar; execFile bunu error nesnesine koyar.
   const any = e as { stderr?: string; message?: string }

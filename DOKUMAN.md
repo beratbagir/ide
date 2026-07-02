@@ -178,8 +178,14 @@ ajanların terminaline talimat gönderir (Durum raporu / Toparla kısayolları).
 kararı; yalnızca onaylı görevler merge edilir, çakışmada merge geri alınır,
 merge sonrası worktree temizlenir. Görevler kanban'da da izlenebilir.)*
 
-### Aşama 5 — Hafif editör (opsiyonel)
+### Aşama 5 — Hafif editör ✅
 Diff'e bakmak ve küçük düzenlemeler için CodeMirror tabanlı panel.
+*(Teslim edildi: "Editör" sekmesi — dosya ağacından tıklanan dosya CodeMirror 6
+ile açılır (TS/JS/JSON/CSS/HTML/MD/PY renklendirme, çoklu sekme, Ctrl+S,
+kirli-dosya göstergesi, 1,5 MB / ikili dosya koruması). İnceleme kapısının
+insan tarafı: görev kartlarındaki ve swarm denetçisindeki ± Diff düğmesi,
+worktree'nin değişen dosyalarını HEAD ↔ worktree yan yana karşılaştırmasıyla
+gösterir (@codemirror/merge, salt-okunur).)*
 
 ### Aşama 6 — Cila
 Temalar, komut blokları, oturum kalıcılığı, çoklu çalışma alanı sekmeleri.
@@ -213,6 +219,7 @@ agent-workspace/
                 ├── TerminalPane.tsx
                 ├── Board.tsx      # kanban panosu
                 ├── SwarmView.tsx  # swarm düğüm haritası + komut çubuğu
+                ├── EditorPanel.tsx # CodeMirror editör + HEAD↔worktree diff
                 └── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
 ```
 
@@ -242,4 +249,4 @@ sonraki açılışlarda oturum hatırlanır.
 
 ---
 
-*Sonraki adım: Aşama 5 (hafif editör, opsiyonel) veya Aşama 6 (cila).*
+*Sonraki adım: Aşama 6 (cila — temalar, oturum kalıcılığı, çoklu çalışma alanı).*

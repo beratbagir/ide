@@ -18,7 +18,11 @@ export const IPC = {
   WT_REMOVE: 'git:worktreeRemove',
   SWARM_PLAN: 'swarm:plan',
   REVIEW_RUN: 'review:run',
-  TASK_MERGE: 'git:mergeTask'
+  TASK_MERGE: 'git:mergeTask',
+  FS_READ: 'fs:read',
+  FS_WRITE: 'fs:write',
+  GIT_SHOW: 'git:show',
+  WT_STATUS: 'git:wtStatus'
 } as const
 
 export interface PtyCreateOptions {
@@ -115,6 +119,19 @@ export interface ReviewRunResult {
 }
 
 export interface MergeResult {
+  ok: boolean
+  error?: string
+}
+
+// ── Editör ──────────────────────────────────────────
+
+export interface FileReadResult {
+  ok: boolean
+  content?: string
+  error?: string
+}
+
+export interface FileWriteResult {
   ok: boolean
   error?: string
 }

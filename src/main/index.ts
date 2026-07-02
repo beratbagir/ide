@@ -4,9 +4,18 @@ import { join } from 'path'
 import os from 'os'
 import { PtyManager } from './ptyManager'
 import { loadState, saveState } from './store'
-import { gitInfo, worktreeAdd, worktreeList, worktreeRemove } from './git'
+import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
-import { IPC, type AppState, type FsEntry, type PtyCreateOptions } from '../shared/ipc'
+import {
+  IPC,
+  type AppState,
+  type FileReadResult,
+  type FileWriteResult,
+  type FsEntry,
+  type PtyCreateOptions
+} from '../shared/ipc'
+
+const MAX_EDIT_SIZE = 1.5 * 1024 * 1024 // editörde açılabilecek en büyük dosya
 
 const manager = new PtyManager()
 
@@ -82,6 +91,38 @@ app.whenReady().then(() => {
     (_e, { root, path, force }: { root: string; path: string; force: boolean }) =>
       worktreeRemove(root, path, force)
   )
+
+  ipcMain.handle(IPC.FS_READ, async (_e, path: string): Promise<FileReadResult> => {
+    try {
+      const buf = await fs.readFile(path)
+      if (buf.length > MAX_EDIT_SIZE) {
+        return { ok: false, error: 'Dosya editör için çok büyük (>1,5 MB).' }
+      }
+      if (buf.subarray(0, 8000).includes(0)) {
+        return { ok: false, error: 'İkili (binary) dosya — editörde açılamaz.' }
+      }
+      return { ok: true, content: buf.toString('utf8') }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  ipcMain.handle(
+    IPC.FS_WRITE,
+    async (_e, { path, content }: { path: string; content: string }): Promise<FileWriteResult> => {
+      try {
+        await fs.writeFile(path, content, 'utf8')
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+    }
+  )
+
+  ipcMain.handle(IPC.GIT_SHOW, (_e, { dir, relPath }: { dir: string; relPath: string }) =>
+    gitShowHead(dir, relPath)
+  )
+  ipcMain.handle(IPC.WT_STATUS, (_e, dir: string) => statusFiles(dir))
 
   ipcMain.handle(
     IPC.SWARM_PLAN,

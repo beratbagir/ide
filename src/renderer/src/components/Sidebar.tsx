@@ -7,13 +7,15 @@ interface Props {
   refreshToken: number
   /** Verilen klasörde yeni bir terminal paneli açar. */
   onOpenPane: (dir: string) => void
+  /** Dosyayı editörde açar. */
+  onOpenFile: (path: string) => void
 }
 
 function basename(dir: string): string {
   return dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir
 }
 
-export function Sidebar({ projectDir, refreshToken, onOpenPane }: Props): JSX.Element {
+export function Sidebar({ projectDir, refreshToken, onOpenPane, onOpenFile }: Props): JSX.Element {
   const [children, setChildren] = useState<Map<string, FsEntry[]>>(new Map())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [git, setGit] = useState<GitInfo>({ isRepo: false })
@@ -78,9 +80,9 @@ export function Sidebar({ projectDir, refreshToken, onOpenPane }: Props): JSX.El
     return entries.map((entry) => (
       <div key={entry.path}>
         <div
-          className={`tree-row${entry.isDir ? ' tree-dir' : ''}`}
+          className={`tree-row${entry.isDir ? ' tree-dir' : ' tree-file'}`}
           style={{ paddingLeft: 8 + depth * 14 }}
-          onClick={() => entry.isDir && toggleDir(entry.path)}
+          onClick={() => (entry.isDir ? toggleDir(entry.path) : onOpenFile(entry.path))}
           title={entry.path}
         >
           <span className="tree-icon">
