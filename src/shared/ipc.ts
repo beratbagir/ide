@@ -301,6 +301,7 @@ export type MetricKey =
   | 'cancel_rate' // yarıda kesilen görev payı
   | 'abandoned_share' // merge olmadan terk edilen görev payı
   | 'cache_noread' // cache yazıp hiç okumayan oturum payı
+  | 'budget' // kişisel haftalık bütçe eşiği (C2 — kişinin KENDİ koyduğu limit)
 
 /** Görev yaşam döngüsü olayı — Kaynak C (uygulamanın kendi verisi). */
 export interface AnalyticsTaskEvent {
