@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
+  type AppState,
   type FsEntry,
   type GitInfo,
   type PtyCreateOptions,
@@ -9,7 +10,6 @@ import {
   type MergeResult,
   type ReviewRunResult,
   type SwarmPlanResult,
-  type Task,
   type WorktreeAddResult,
   type WorktreeInfo,
   type WorktreeRemoveResult
@@ -51,9 +51,9 @@ const api = {
 
   homeDir: (): Promise<string> => ipcRenderer.invoke(IPC.HOME_DIR),
 
-  tasksLoad: (): Promise<Task[]> => ipcRenderer.invoke(IPC.TASKS_LOAD),
+  stateLoad: (): Promise<AppState> => ipcRenderer.invoke(IPC.STATE_LOAD),
 
-  tasksSave: (tasks: Task[]): Promise<void> => ipcRenderer.invoke(IPC.TASKS_SAVE, tasks),
+  stateSave: (state: AppState): Promise<void> => ipcRenderer.invoke(IPC.STATE_SAVE, state),
 
   fsList: (dir: string): Promise<FsEntry[]> => ipcRenderer.invoke(IPC.FS_LIST, dir),
 

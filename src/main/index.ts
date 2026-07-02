@@ -3,10 +3,10 @@ import { promises as fs } from 'fs'
 import { join } from 'path'
 import os from 'os'
 import { PtyManager } from './ptyManager'
-import { loadTasks, saveTasks } from './store'
+import { loadState, saveState } from './store'
 import { gitInfo, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
-import { IPC, type FsEntry, type PtyCreateOptions, type Task } from '../shared/ipc'
+import { IPC, type AppState, type FsEntry, type PtyCreateOptions } from '../shared/ipc'
 
 const manager = new PtyManager()
 
@@ -55,8 +55,8 @@ app.whenReady().then(() => {
 
   ipcMain.handle(IPC.HOME_DIR, () => os.homedir())
 
-  ipcMain.handle(IPC.TASKS_LOAD, () => loadTasks())
-  ipcMain.handle(IPC.TASKS_SAVE, (_e, tasks: Task[]) => saveTasks(tasks))
+  ipcMain.handle(IPC.STATE_LOAD, () => loadState())
+  ipcMain.handle(IPC.STATE_SAVE, (_e, state: AppState) => saveState(state))
 
   ipcMain.handle(IPC.FS_LIST, async (_e, dir: string): Promise<FsEntry[]> => {
     try {

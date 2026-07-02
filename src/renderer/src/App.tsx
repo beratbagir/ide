@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { TerminalPane } from './components/TerminalPane'
 import { Board } from './components/Board'
 import { Sidebar } from './components/Sidebar'
-import type { Task, TaskStatus } from '../../shared/ipc'
+import { SwarmView } from './components/SwarmView'
+import type { Swarm, Task, TaskStatus } from '../../shared/ipc'
 
 interface Pane {
   id: string
@@ -12,7 +13,7 @@ interface Pane {
   autoCmd?: string
 }
 
-type View = 'terminals' | 'board'
+type View = 'terminals' | 'board' | 'swarm'
 
 const MAX_PANES = 6
 
@@ -57,30 +58,36 @@ export default function App(): JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [projectDir, setProjectDir] = useState<string>('')
   const [tasks, setTasks] = useState<Task[]>([])
-  const tasksLoaded = useRef(false)
+  const [swarms, setSwarms] = useState<Swarm[]>([])
+  const stateLoaded = useRef(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [gitRefreshToken, setGitRefreshToken] = useState(0)
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [mergingId, setMergingId] = useState<string | null>(null)
+  const [planningSwarm, setPlanningSwarm] = useState(false)
+  const panesRef = useRef<Pane[]>([])
 
-  // Açılışta: ev dizini, kayıtlı görevler ve ilk panel.
   useEffect(() => {
-    void Promise.all([window.api.homeDir(), window.api.tasksLoad()]).then(
-      ([home, savedTasks]) => {
-        setProjectDir(home)
-        setTasks(savedTasks)
-        tasksLoaded.current = true
-        const first: Pane = { id: crypto.randomUUID(), cwd: home, title: nextPaneTitle() }
-        setPanes([first])
-        setFocusedId(first.id)
-      }
-    )
+    panesRef.current = panes
+  }, [panes])
+
+  // Açılışta: ev dizini, kayıtlı durum ve ilk panel.
+  useEffect(() => {
+    void Promise.all([window.api.homeDir(), window.api.stateLoad()]).then(([home, state]) => {
+      setProjectDir(home)
+      setTasks(state.tasks)
+      setSwarms(state.swarms)
+      stateLoaded.current = true
+      const first: Pane = { id: crypto.randomUUID(), cwd: home, title: nextPaneTitle() }
+      setPanes([first])
+      setFocusedId(first.id)
+    })
   }, [])
 
-  // Görevler her değiştiğinde diske yaz.
+  // Durum her değiştiğinde diske yaz.
   useEffect(() => {
-    if (tasksLoaded.current) void window.api.tasksSave(tasks)
-  }, [tasks])
+    if (stateLoaded.current) void window.api.stateSave({ tasks, swarms })
+  }, [tasks, swarms])
 
   const addPaneAt = useCallback((cwd: string) => {
     setPanes((prev) => {
@@ -133,7 +140,8 @@ export default function App(): JSX.Element {
 
   const startTask = useCallback(
     async (task: Task) => {
-      if (panes.length >= MAX_PANES) return
+      // Not: ardışık toplu başlatmalarda güncel sayı için ref kullanılır.
+      if (panesRef.current.length >= MAX_PANES) return
 
       // İzolasyon istendiyse görev için worktree oluştur.
       let cwd = task.projectDir
@@ -177,54 +185,95 @@ export default function App(): JSX.Element {
       )
       setView('terminals')
     },
-    [panes.length]
+    []
   )
 
   // ── Swarm / inceleme kapısı ──────────────────────
 
-  /** Coordinator'a planlatır; dönen alt görevleri panoya ekler. */
+  /** Coordinator'a planlatır; swarm kaydı + alt görevleri oluşturur. */
   const swarmPlan = useCallback(
     async (prompt: string, dir: string): Promise<string | null> => {
-      const res = await window.api.swarmPlan(dir, prompt)
-      if (!res.ok || !res.subtasks) return res.error ?? 'Bilinmeyen hata.'
+      setPlanningSwarm(true)
+      try {
+        const res = await window.api.swarmPlan(dir, prompt)
+        if (!res.ok || !res.subtasks) return res.error ?? 'Bilinmeyen hata.'
 
-      // Dosya sahipliği çakışması kontrolü (koordinatöre güven ama doğrula).
-      const seen = new Map<string, string>()
-      const conflicts: string[] = []
-      for (const st of res.subtasks) {
-        for (const f of st.files) {
-          const key = f.replace(/\\/g, '/').toLowerCase()
-          const owner = seen.get(key)
-          if (owner && owner !== st.title) conflicts.push(`${f} → "${owner}" ve "${st.title}"`)
-          else seen.set(key, st.title)
+        // Dosya sahipliği çakışması kontrolü (koordinatöre güven ama doğrula).
+        const seen = new Map<string, string>()
+        const conflicts: string[] = []
+        for (const st of res.subtasks) {
+          for (const f of st.files) {
+            const key = f.replace(/\\/g, '/').toLowerCase()
+            const owner = seen.get(key)
+            if (owner && owner !== st.title) conflicts.push(`${f} → "${owner}" ve "${st.title}"`)
+            else seen.set(key, st.title)
+          }
         }
-      }
-      if (conflicts.length > 0) {
-        return `Koordinatör dosya sahipliği kuralını ihlal etti:\n${conflicts.join('\n')}\nTekrar deneyin.`
-      }
+        if (conflicts.length > 0) {
+          return `Koordinatör dosya sahipliği kuralını ihlal etti:\n${conflicts.join('\n')}\nTekrar deneyin.`
+        }
 
-      const swarmId = crypto.randomUUID()
-      const now = Date.now()
-      setTasks((prev) => [
-        ...prev,
-        ...res.subtasks!.map((st) => ({
-          id: crypto.randomUUID(),
-          title: st.title,
-          description: st.description,
-          projectDir: dir,
-          status: 'backlog' as TaskStatus,
-          role: 'builder' as const,
-          ownedFiles: st.files,
-          useWorktree: true,
-          swarmId,
-          createdAt: now,
-          updatedAt: now
-        }))
-      ])
-      return null
+        const swarmId = crypto.randomUUID()
+        const now = Date.now()
+        setSwarms((prev) => [...prev, { id: swarmId, mission: prompt, projectDir: dir, createdAt: now }])
+        setTasks((prev) => [
+          ...prev,
+          ...res.subtasks!.map((st) => ({
+            id: crypto.randomUUID(),
+            title: st.title,
+            description: st.description,
+            projectDir: dir,
+            status: 'backlog' as TaskStatus,
+            role: 'builder' as const,
+            ownedFiles: st.files,
+            useWorktree: true,
+            swarmId,
+            createdAt: now,
+            updatedAt: now
+          }))
+        ])
+        return null
+      } finally {
+        setPlanningSwarm(false)
+      }
     },
     []
   )
+
+  /** Aktif swarm (en son oluşturulan) ve görevleri. */
+  const activeSwarm = swarms.length > 0 ? swarms[swarms.length - 1] : null
+  const swarmTasks = activeSwarm ? tasks.filter((t) => t.swarmId === activeSwarm.id) : []
+
+  /** Sıradaki swarm görevlerini panel bütçesi elverdiğince sırayla başlat. */
+  const startAllSwarm = useCallback(async () => {
+    if (!activeSwarm) return
+    const queued = tasks.filter((t) => t.swarmId === activeSwarm.id && t.status === 'backlog')
+    for (const t of queued) {
+      if (panesRef.current.length >= MAX_PANES) break
+      await startTask(t)
+    }
+  }, [activeSwarm, tasks, startTask])
+
+  const deleteSwarm = useCallback(() => {
+    if (!activeSwarm) return
+    if (!window.confirm('Swarm ve tüm görevleri silinsin mi? (Worktree\'ler kenar çubuğundan ayrıca kaldırılabilir.)'))
+      return
+    setTasks((prev) => prev.filter((t) => t.swarmId !== activeSwarm.id))
+    setSwarms((prev) => prev.filter((s) => s.id !== activeSwarm.id))
+  }, [activeSwarm])
+
+  const goToPane = useCallback((task: Task) => {
+    if (!task.paneId) return
+    setFocusedId(task.paneId)
+    setView('terminals')
+  }, [])
+
+  /** Komut çubuğu: metni hedef panellerin pty'lerine gönderir. */
+  const directTo = useCallback((paneIds: string[], text: string) => {
+    for (const id of paneIds) {
+      window.api.ptyWrite(id, text + '\r')
+    }
+  }, [])
 
   /** İnceleme kapısı: Reviewer ajanını görevin worktree'sinde çalıştırır. */
   const reviewTask = useCallback(async (task: Task) => {
@@ -304,6 +353,12 @@ export default function App(): JSX.Element {
           >
             Pano
           </button>
+          <button
+            className={`tab${view === 'swarm' ? ' tab-active' : ''}`}
+            onClick={() => setView('swarm')}
+          >
+            🐝 Swarm
+          </button>
         </nav>
         <div className="toolbar-project" title="Yeni paneller bu klasörde açılır">
           <button className="btn" onClick={pickFolder}>
@@ -365,9 +420,30 @@ export default function App(): JSX.Element {
             onDelete={deleteTask}
             onMove={moveTask}
             onStart={(task) => void startTask(task)}
-            onSwarm={swarmPlan}
             onReview={(task) => void reviewTask(task)}
             onMerge={(task) => void mergeTask(task)}
+          />
+        )}
+
+        {view === 'swarm' && (
+          <SwarmView
+            swarm={activeSwarm}
+            tasks={swarmTasks}
+            planning={planningSwarm}
+            defaultDir={projectDir}
+            canStart={panes.length < MAX_PANES}
+            reviewingId={reviewingId}
+            mergingId={mergingId}
+            panes={panes.map((p) => ({ id: p.id, title: p.title }))}
+            onPlan={swarmPlan}
+            onStartTask={(task) => void startTask(task)}
+            onStartAll={() => void startAllSwarm()}
+            onReview={(task) => void reviewTask(task)}
+            onMerge={(task) => void mergeTask(task)}
+            onDeleteTask={deleteTask}
+            onDeleteSwarm={deleteSwarm}
+            onGoToPane={goToPane}
+            onDirect={directTo}
           />
         )}
       </div>

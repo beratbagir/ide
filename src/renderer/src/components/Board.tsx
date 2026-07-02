@@ -11,8 +11,6 @@ interface Props {
   onDelete: (id: string) => void
   onMove: (id: string, status: TaskStatus) => void
   onStart: (task: Task) => void
-  /** Coordinator'a planlatır; hata metni döner (başarıda null). */
-  onSwarm: (prompt: string, dir: string) => Promise<string | null>
   onReview: (task: Task) => void
   onMerge: (task: Task) => void
 }
@@ -45,7 +43,6 @@ export function Board({
   onDelete,
   onMove,
   onStart,
-  onSwarm,
   onReview,
   onMerge
 }: Props): JSX.Element {
@@ -57,12 +54,6 @@ export function Board({
   const [role, setRole] = useState<TaskRole>('free')
   const [useWorktree, setUseWorktree] = useState(true)
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null)
-
-  // Swarm formu
-  const [showSwarm, setShowSwarm] = useState(false)
-  const [swarmPrompt, setSwarmPrompt] = useState('')
-  const [swarmDir, setSwarmDir] = useState('')
-  const [swarmBusy, setSwarmBusy] = useState(false)
 
   const submit = (): void => {
     const trimmed = title.trim()
@@ -84,23 +75,6 @@ export function Board({
     setProjectDir('')
     setRole('free')
     setShowForm(false)
-  }
-
-  const submitSwarm = async (): Promise<void> => {
-    const prompt = swarmPrompt.trim()
-    if (!prompt || swarmBusy) return
-    setSwarmBusy(true)
-    try {
-      const error = await onSwarm(prompt, swarmDir || defaultDir)
-      if (error) {
-        window.alert(`Swarm planlaması başarısız:\n\n${error}`)
-      } else {
-        setSwarmPrompt('')
-        setShowSwarm(false)
-      }
-    } finally {
-      setSwarmBusy(false)
-    }
   }
 
   const pickDir = async (set: (d: string) => void): Promise<void> => {
@@ -190,57 +164,10 @@ export function Board({
                   </div>
                 )}
 
-                {showSwarm && (
-                  <div className="task-form task-form-swarm">
-                    <textarea
-                      autoFocus
-                      placeholder="Büyük isteği yaz — Coordinator alt görevlere bölecek, her birine dosya sahipliği atayacak"
-                      rows={4}
-                      value={swarmPrompt}
-                      onChange={(e) => setSwarmPrompt(e.target.value)}
-                      disabled={swarmBusy}
-                    />
-                    <div className="task-form-dir">
-                      <button className="btn" onClick={() => void pickDir(setSwarmDir)} disabled={swarmBusy}>
-                        📁
-                      </button>
-                      <span className="project-path" title={swarmDir || defaultDir}>
-                        {swarmDir || defaultDir}
-                      </span>
-                    </div>
-                    <div className="task-form-actions">
-                      <button
-                        className="btn btn-primary"
-                        onClick={() => void submitSwarm()}
-                        disabled={!swarmPrompt.trim() || swarmBusy}
-                      >
-                        {swarmBusy ? '🐝 Planlanıyor…' : '🐝 Planla'}
-                      </button>
-                      <button className="btn" onClick={() => setShowSwarm(false)} disabled={swarmBusy}>
-                        Vazgeç
-                      </button>
-                    </div>
-                    {swarmBusy && (
-                      <div className="swarm-hint">
-                        Coordinator depoyu inceliyor — bu birkaç dakika sürebilir.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {!showForm && !showSwarm && (
-                  <div className="column-add-row">
-                    <button className="btn column-add-btn" onClick={() => setShowForm(true)}>
-                      ＋ Görev
-                    </button>
-                    <button
-                      className="btn column-add-btn"
-                      title="Coordinator ajanı büyük bir isteği alt görevlere böler"
-                      onClick={() => setShowSwarm(true)}
-                    >
-                      🐝 Swarm
-                    </button>
-                  </div>
+                {!showForm && (
+                  <button className="btn column-add-btn" onClick={() => setShowForm(true)}>
+                    ＋ Görev ekle
+                  </button>
                 )}
               </div>
             )}

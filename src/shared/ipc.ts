@@ -9,8 +9,8 @@ export const IPC = {
   PTY_EXIT: 'pty:exit',
   PICK_FOLDER: 'dialog:pickFolder',
   HOME_DIR: 'app:homedir',
-  TASKS_LOAD: 'tasks:load',
-  TASKS_SAVE: 'tasks:save',
+  STATE_LOAD: 'state:load',
+  STATE_SAVE: 'state:save',
   FS_LIST: 'fs:list',
   GIT_INFO: 'git:info',
   WT_LIST: 'git:worktreeList',
@@ -78,6 +78,20 @@ export interface Task {
   swarmId?: string
   /** Son inceleme sonucu. */
   review?: ReviewResult
+}
+
+/** Bir swarm oturumu — misyon + Coordinator'ın ürettiği görevlerin çatısı. */
+export interface Swarm {
+  id: string
+  mission: string
+  projectDir: string
+  createdAt: number
+}
+
+/** Diske yazılan uygulama durumu. */
+export interface AppState {
+  tasks: Task[]
+  swarms: Swarm[]
 }
 
 // ── Swarm / inceleme IPC sonuçları ──────────────────

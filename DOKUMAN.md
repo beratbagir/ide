@@ -165,13 +165,18 @@ kaldırma onay ister.)*
 
 ### Aşama 4 — Swarm ✅
 Coordinator / Builder / Scout / Reviewer rolleri, dosya sahipliği ve inceleme
-kapısı (Bölüm 6). *(Teslim edildi: panodaki "🐝 Swarm" formu isteği headless
-Coordinator'a — `claude -p` — planlatır; alt görevler dosya sahipliğiyle panoya
-düşer, uygulama sahiplik çakışmasını ayrıca doğrular. Builder/Scout rolleri
-başlatma komutuna talimat olarak işlenir. "İnceleme" sütununda 🔍 İncele:
-uygulama worktree diff'ini ve sahiplik ihlallerini çıkarır, headless Reviewer
-karar verir; yalnızca onaylı görevler ⇤ Birleştir ile merge edilir. Merge
-sonrası worktree otomatik temizlenir, çakışmada merge geri alınır.)*
+kapısı (Bölüm 6). *(Teslim edildi ve BridgeMind tarzı görsel Swarm sekmesine
+taşındı: misyon yazılır → headless Coordinator — `claude -p` — depoyu inceleyip
+dosya sahipliği atanmış alt görevlere böler; uygulama sahiplik çakışmasını
+ayrıca doğrular. Görevler düğüm haritasında görselleşir: merkezde Coordinator,
+üstte Builder'lar, altta Scout/Reviewer; durumlar renk kodlu (gri sırada, yeşil
+çalışıyor, sarı incelemede, mavi bitti). Düğüme tıklayınca denetçi paneli:
+detay, sahip dosyalar, inceleme notları ve Başlat/İncele/Birleştir/Panele git
+eylemleri. Alttaki komut çubuğu @all ya da tek ajan hedefleyip çalışan
+ajanların terminaline talimat gönderir (Durum raporu / Toparla kısayolları).
+İnceleme kapısı: worktree diff + sahiplik ihlali analizi + headless Reviewer
+kararı; yalnızca onaylı görevler merge edilir, çakışmada merge geri alınır,
+merge sonrası worktree temizlenir. Görevler kanban'da da izlenebilir.)*
 
 ### Aşama 5 — Hafif editör (opsiyonel)
 Diff'e bakmak ve küçük düzenlemeler için CodeMirror tabanlı panel.
@@ -207,6 +212,7 @@ agent-workspace/
             └── components/
                 ├── TerminalPane.tsx
                 ├── Board.tsx      # kanban panosu
+                ├── SwarmView.tsx  # swarm düğüm haritası + komut çubuğu
                 └── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
 ```
 
