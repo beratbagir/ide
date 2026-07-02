@@ -81,6 +81,15 @@ export interface AnalyticsConfig {
     /** Bu satır sayısının altındaki merge'ler değerlendirilmez. */
     minInsertions: number
   }
+  /** D3 — merge'leri gözlemlenebilirlik olaylarına bağlama (Sentry-uyumlu). */
+  incidents: {
+    enabled: boolean
+    baseUrl: string
+    authToken: string | null
+    organization: string
+    project: string
+    windowHours: number
+  }
   /** C2 — kişisel bütçe uyarısı (kişinin kendi koyduğu haftalık limit). */
   budget: {
     /** Haftalık tahmini harcama limiti (USD). null = uyarı kapalı. */
@@ -193,6 +202,14 @@ export function defaultConfig(): AnalyticsConfig {
     coachingCooldownHours: 24,
     adoptionReminderDays: 7,
     regret: { windowDays: 7, rewriteRatio: 0.5, minInsertions: 20 },
+    incidents: {
+      enabled: false,
+      baseUrl: 'https://sentry.io',
+      authToken: null,
+      organization: '',
+      project: '',
+      windowHours: 48
+    },
     budget: { weeklyUsd: null, warnRatio: 0.8 },
     rules: DEFAULT_RULES
   }
@@ -214,6 +231,7 @@ export function loadConfig(userDataDir: string): AnalyticsConfig {
       collector: { ...def.collector, ...raw.collector },
       budget: { ...def.budget, ...raw.budget },
       regret: { ...def.regret, ...raw.regret },
+      incidents: { ...def.incidents, ...raw.incidents },
       rules: Object.fromEntries(
         (Object.keys(def.rules) as RuleMetricKey[]).map((k) => [
           k,

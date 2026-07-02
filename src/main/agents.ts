@@ -343,19 +343,19 @@ export async function mergeTaskBranch(
       const mergeSha = await git(root, 'rev-parse', 'HEAD')
       let insertions = 0
       let deletions = 0
-      let files = 0
+      const changedFiles: string[] = []
       try {
         const numstat = await git(root, 'diff', '--numstat', 'HEAD^1', 'HEAD')
         for (const line of numstat.split('\n').filter(Boolean)) {
-          const [ins, del] = line.split('\t')
-          files++
+          const [ins, del, ...pathParts] = line.split('\t')
+          changedFiles.push(pathParts.join('\t'))
           insertions += Number(ins) || 0
           deletions += Number(del) || 0
         }
       } catch {
         /* istatistik alınamazsa merge yine başarılıdır */
       }
-      return { ok: true, mergeSha, insertions, deletions, files }
+      return { ok: true, mergeSha, insertions, deletions, files: changedFiles.length, changedFiles }
     } catch (e) {
       // Çakışma vb. — çalışma kopyasını temiz bırak.
       try {

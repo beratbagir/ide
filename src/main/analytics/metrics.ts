@@ -1,6 +1,7 @@
 import type {
   AiChangeRow,
   DashboardData,
+  IncidentRow,
   MetricCardData,
   TaskTypeRow,
   TrendPoint
@@ -319,6 +320,7 @@ export function buildDashboard(
   db: AnalyticsDb,
   cfg: AnalyticsConfig,
   extras: {
+    incidents: IncidentRow[]
     cacheNoRead: { share: number | null; samples: number }
     collector: DashboardData['collector']
     configPath: string
@@ -442,6 +444,7 @@ export function buildDashboard(
     },
     byTaskType: taskTypeRows(db, sinceMs),
     aiChanges: aiChanges(db),
+    incidents: extras.incidents,
     opportunity: findOpportunity(cards, outcomes.abandonedShare),
     collector: extras.collector,
     configPath: extras.configPath
