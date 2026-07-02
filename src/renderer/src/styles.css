@@ -163,6 +163,20 @@ body {
   font-size: 13px;
 }
 
+/* Satır içi yeniden adlandırma girişi */
+
+.editable-input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font: inherit;
+  min-width: 40px;
+  max-width: 200px;
+  outline: none;
+}
+
 /* ── Üst çubuk ─────────────────────────────────────── */
 
 .toolbar {

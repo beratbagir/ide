@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { EditableLabel } from './EditableLabel'
 
 interface Props {
   id: string
@@ -15,6 +16,8 @@ interface Props {
   focused: boolean
   onFocus: () => void
   onClose: () => void
+  /** Panel başlığı yeniden adlandırıldığında çağrılır. */
+  onRename: (title: string) => void
 }
 
 const XTERM_THEMES: Record<string, Record<string, string>> = {
@@ -95,7 +98,8 @@ export function TerminalPane({
   hidden,
   focused,
   onFocus,
-  onClose
+  onClose,
+  onRename
 }: Props): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
@@ -187,7 +191,7 @@ export function TerminalPane({
       onMouseDown={onFocus}
     >
       <header className="pane-header">
-        <span className="pane-title">{title}</span>
+        <EditableLabel className="pane-title" value={title} onChange={onRename} />
         <span className="pane-cwd" title={cwd}>
           {cwd}
         </span>

@@ -4,6 +4,7 @@ import { Board } from './components/Board'
 import { Sidebar } from './components/Sidebar'
 import { SwarmView } from './components/SwarmView'
 import { EditorPanel, type EditorRequest } from './components/EditorPanel'
+import { EditableLabel } from './components/EditableLabel'
 import type { Swarm, Task, TaskStatus } from '../../shared/ipc'
 
 /** Proje = bir klasör. Her proje birden çok çalışma alanı barındırır. */
@@ -350,13 +351,11 @@ export default function App(): JSX.Element {
   )
 
   const addWorkspace = useCallback(() => {
-    const defaultName = `Alan ${projectWorkspaces.length + 1}`
-    const name = window.prompt('Çalışma alanı adı:', defaultName)
-    if (name === null) return
+    // window.prompt Electron'da yok — varsayılan adla ekle, adı yerinde düzenlenir.
     const ws: Workspace = {
       id: crypto.randomUUID(),
       projectId: activeProjectRef.current,
-      name: name.trim() || defaultName
+      name: `Alan ${projectWorkspaces.length + 1}`
     }
     const pane: Pane = {
       id: crypto.randomUUID(),
@@ -371,12 +370,12 @@ export default function App(): JSX.Element {
     setView('terminals')
   }, [projectWorkspaces.length, projectDir, setActiveWs])
 
-  const renameWorkspace = useCallback((ws: Workspace) => {
-    const name = window.prompt('Yeni ad:', ws.name)
-    if (name === null || !name.trim()) return
-    setWorkspaces((prev) =>
-      prev.map((w) => (w.id === ws.id ? { ...w, name: name.trim() } : w))
-    )
+  const renameWorkspace = useCallback((id: string, name: string) => {
+    setWorkspaces((prev) => prev.map((w) => (w.id === id ? { ...w, name } : w)))
+  }, [])
+
+  const renamePane = useCallback((id: string, title: string) => {
+    setPanes((prev) => prev.map((p) => (p.id === id ? { ...p, title } : p)))
   }, [])
 
   const closeWorkspace = useCallback(
@@ -793,11 +792,13 @@ export default function App(): JSX.Element {
           <div
             key={ws.id}
             className={`ws-tab${ws.id === activeWsId ? ' ws-tab-active' : ''}`}
-            title={`${ws.name} — çift tıkla: yeniden adlandır`}
             onClick={() => switchWorkspace(ws.id)}
-            onDoubleClick={() => renameWorkspace(ws)}
           >
-            <span className="ws-tab-name">{ws.name}</span>
+            <EditableLabel
+              className="ws-tab-name"
+              value={ws.name}
+              onChange={(name) => renameWorkspace(ws.id, name)}
+            />
             <span className="ws-tab-count">
               {panes.filter((p) => p.wsId === ws.id).length}
             </span>
@@ -850,6 +851,7 @@ export default function App(): JSX.Element {
               focused={pane.id === focusedId}
               onFocus={() => setFocusedId(pane.id)}
               onClose={() => closePane(pane.id)}
+              onRename={(title) => renamePane(pane.id, title)}
             />
           ))}
         </main>
