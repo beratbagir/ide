@@ -285,6 +285,37 @@ export class AnalyticsService {
     }
   }
 
+  /** A3 — etiketli merge'in izlenebilirlik kaydı. */
+  recordAiChange(row: {
+    taskId: string
+    branch: string
+    mergeSha: string
+    project: string
+    files: number
+    insertions: number
+    deletions: number
+  }): void {
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO ai_changes
+           (merge_sha, task_id, branch, project, files, insertions, deletions, merged_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          row.mergeSha,
+          row.taskId,
+          row.branch,
+          row.project,
+          row.files,
+          row.insertions,
+          row.deletions,
+          Date.now()
+        ]
+      )
+    } catch (e) {
+      console.error('[analytics] AI değişiklik kaydı yazılamadı:', e)
+    }
+  }
+
   // ── IPC yüzeyi ─────────────────────────────────────
 
   async dashboard(): Promise<DashboardData> {
@@ -321,6 +352,7 @@ export class AnalyticsService {
           costPerMerged: null
         },
         byTaskType: [],
+        aiChanges: [],
         opportunity: null,
         collector: {
           running: false,

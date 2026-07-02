@@ -114,6 +114,18 @@ CREATE TABLE IF NOT EXISTS coaching_cards (
   dismissed_at INTEGER
 );
 
+-- A3: AI üretimi değişikliklerin görev → merge commit eşlemesi.
+CREATE TABLE IF NOT EXISTS ai_changes (
+  merge_sha TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL,
+  branch TEXT NOT NULL DEFAULT '',
+  project TEXT NOT NULL DEFAULT '',
+  files INTEGER NOT NULL DEFAULT 0,
+  insertions INTEGER NOT NULL DEFAULT 0,
+  deletions INTEGER NOT NULL DEFAULT 0,
+  merged_at INTEGER NOT NULL
+);
+
 -- Kaynak B: oturum JSONL dosyalarının artımlı tarama durumu.
 CREATE TABLE IF NOT EXISTS session_scan (
   file TEXT PRIMARY KEY,

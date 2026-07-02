@@ -1,4 +1,10 @@
-import type { DashboardData, MetricCardData, TaskTypeRow, TrendPoint } from '../../shared/ipc'
+import type {
+  AiChangeRow,
+  DashboardData,
+  MetricCardData,
+  TaskTypeRow,
+  TrendPoint
+} from '../../shared/ipc'
 import type { AnalyticsConfig } from './config'
 import type { AnalyticsDb } from './db'
 
@@ -252,6 +258,31 @@ export function taskTypeRows(db: AnalyticsDb, sinceMs: number): TaskTypeRow[] {
   }))
 }
 
+/** A3 — son birleşen AI katkıları (en yeni önce). */
+export function aiChanges(db: AnalyticsDb, limit = 20): AiChangeRow[] {
+  return db
+    .all<{
+      task_id: string
+      branch: string
+      merge_sha: string
+      project: string
+      files: number
+      insertions: number
+      deletions: number
+      merged_at: number
+    }>(`SELECT * FROM ai_changes ORDER BY merged_at DESC LIMIT ?`, [limit])
+    .map((r) => ({
+      taskId: r.task_id,
+      branch: r.branch,
+      mergeSha: r.merge_sha,
+      project: r.project,
+      files: r.files,
+      insertions: r.insertions,
+      deletions: r.deletions,
+      mergedAt: r.merged_at
+    }))
+}
+
 export function median(values: number[]): number | null {
   if (values.length === 0) return null
   const s = [...values].sort((a, b) => a - b)
@@ -400,6 +431,7 @@ export function buildDashboard(
       costPerMerged: outcomes.costPerMerged
     },
     byTaskType: taskTypeRows(db, sinceMs),
+    aiChanges: aiChanges(db),
     opportunity: findOpportunity(cards, outcomes.abandonedShare),
     collector: extras.collector,
     configPath: extras.configPath

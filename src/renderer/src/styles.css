@@ -2090,3 +2090,13 @@ body {
 .policy-off {
   color: var(--warn);
 }
+
+/* ── AI katkısı (A3) ───────────────────────────────── */
+
+.analytics-ins {
+  color: var(--ok);
+}
+
+.analytics-del {
+  color: var(--danger);
+}

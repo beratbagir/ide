@@ -223,6 +223,23 @@ export interface ReviewRunResult {
 export interface MergeResult {
   ok: boolean
   error?: string
+  /** A3 — etiketli merge commit'inin izlenebilirlik verisi. */
+  mergeSha?: string
+  insertions?: number
+  deletions?: number
+  files?: number
+}
+
+/** A3 — göreve bağlı AI katkısı kaydı (SQLite ai_changes). */
+export interface AiChangeRow {
+  taskId: string
+  branch: string
+  mergeSha: string
+  project: string
+  files: number
+  insertions: number
+  deletions: number
+  mergedAt: number
 }
 
 // ── Editör ──────────────────────────────────────────
@@ -346,6 +363,8 @@ export interface DashboardData {
     costPerMerged: number | null
   }
   byTaskType: TaskTypeRow[]
+  /** A3 — son birleşen AI katkıları (görev → commit izlenebilirliği). */
+  aiChanges: AiChangeRow[]
   /** "Ortak bir düzeltme nerede işe yarar" vurgusu (sistemik öneri). */
   opportunity: { metric: string; message: string } | null
   collector: {
