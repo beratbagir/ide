@@ -74,6 +74,27 @@ export type TaskRole = 'free' | 'builder' | 'scout'
  */
 export type TaskType = 'feature' | 'bugfix' | 'refactor' | 'chore'
 
+/** Kalite kapısındaki tek bir objektif kontrolün sonucu (A1). */
+export interface GateCheck {
+  name: string
+  cmd: string
+  ok: boolean
+  /** Komut çıktısının kuyruğu (denetçi panelinde gösterilir). */
+  output: string
+  ms: number
+}
+
+/** Kalite kapısının toplu sonucu. */
+export interface GateResult {
+  /** En az bir tanımlı kontrol çalıştı mı? (politika yoksa false) */
+  ran: boolean
+  /** Kapı açık mı? Tanımlı kontrol yoksa true; herhangi biri düşerse false. */
+  ok: boolean
+  checks: GateCheck[]
+  /** Kontrollerin okunduğu politika dosyası. */
+  policyPath: string
+}
+
 /** Reviewer ajanının inceleme sonucu. */
 export interface ReviewResult {
   approve: boolean
@@ -81,6 +102,8 @@ export interface ReviewResult {
   changedFiles: string[]
   /** Dosya sahipliği dışında değiştirilen dosyalar. */
   violations: string[]
+  /** Otomatik kalite kapısı sonucu (A1) — düştüyse approve zorla false olur. */
+  gate?: GateResult
   at: number
 }
 

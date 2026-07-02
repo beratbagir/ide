@@ -4,6 +4,7 @@ import { promisify } from 'util'
 import { promises as fsp } from 'fs'
 import { basename, dirname, join } from 'path'
 import { gitInfo } from './git'
+import { gateSummaryForPrompt, runQualityGate } from './qualitygate'
 import type {
   BoardInitResult,
   MergeResult,
@@ -214,11 +215,17 @@ export async function runReview(args: ReviewArgs): Promise<ReviewRunResult> {
       diff = diff.slice(0, DIFF_LIMIT) + '\n... [diff kırpıldı]'
     }
 
+    // A1 — Otomatik kalite kapısı: Reviewer'dan ÖNCE objektif kontroller.
+    // Sonuçlar hem Reviewer'a girdi olur hem de kapı düşerse onayı bloke eder.
+    const gate = await runQualityGate(wt, args.projectDir)
+
     const prompt = `Sen bir kod inceleme (REVIEWER) ajanısın. Aşağıdaki görev için bu
 worktree'de yapılan değişiklikleri incele. Gerekirse dosyaları da okuyabilirsin.
 
 GÖREV: ${args.title}
 TALİMAT: ${args.description || '(yok)'}
+
+${gateSummaryForPrompt(gate)}
 ${
   owned.length > 0
     ? `SAHİP OLUNAN DOSYALAR (yalnızca bunlara dokunulmalıydı):\n${(args.ownedFiles ?? []).join('\n')}`
@@ -237,7 +244,8 @@ DIFF:
 ${diff}
 
 Şunlara göre değerlendir: görev talimatına uygunluk, doğruluk, bariz hata veya
-güvenlik sorunu, dosya sahipliği ihlali. Sahiplik ihlali varsa reddet.
+güvenlik sorunu, dosya sahipliği ihlali, kalite kapısı sonuçları. Sahiplik
+ihlali ya da düşen kalite kontrolü varsa reddet.
 
 YALNIZCA şu biçimde geçerli bir JSON döndür, başka hiçbir metin yazma:
 {"approve":true,"notes":"kısa gerekçe; bulgular madde madde"}`
@@ -248,10 +256,12 @@ YALNIZCA şu biçimde geçerli bir JSON döndür, başka hiçbir metin yazma:
     return {
       ok: true,
       review: {
-        approve: verdict.approve === true && violations.length === 0,
+        // Kapı düştüyse Reviewer ne derse desin merge bloke (objektif kapı).
+        approve: verdict.approve === true && violations.length === 0 && gate.ok,
         notes: typeof verdict.notes === 'string' ? verdict.notes : '(gerekçe yok)',
         changedFiles,
         violations,
+        gate,
         at: Date.now()
       }
     }
