@@ -329,6 +329,37 @@ export function AnalyticsDashboard({ visible, onOpenConfig }: Props): JSX.Elemen
         </section>
       )}
 
+      {data && data.aiChanges.length > 0 && (
+        <section className="analytics-table-wrap">
+          <h3>AI katkısı — birleşen işler (git'te AI-Assisted etiketli)</h3>
+          <table className="analytics-table">
+            <thead>
+              <tr>
+                <th>Dal</th>
+                <th>Commit</th>
+                <th>Dosya</th>
+                <th>+ / −</th>
+                <th>Tarih</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.aiChanges.map((c) => (
+                <tr key={c.mergeSha}>
+                  <td title={c.project}>🌿 {c.branch}</td>
+                  <td title={c.mergeSha}>{c.mergeSha.slice(0, 8)}</td>
+                  <td>{c.files}</td>
+                  <td>
+                    <span className="analytics-ins">+{compact(c.insertions)}</span>{' '}
+                    <span className="analytics-del">−{compact(c.deletions)}</span>
+                  </td>
+                  <td>{new Date(c.mergedAt).toLocaleDateString('tr-TR')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       {data && (
         <footer className="analytics-foot">
           <span title="Ham sayılar bağlamdır — tek başına etkinlik ölçüsü değildir.">

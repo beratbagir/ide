@@ -778,7 +778,7 @@ export default function App(): JSX.Element {
     if (!task.branch || !task.review?.approve) return
     setMergingId(task.id)
     try {
-      const res = await window.api.mergeTask(task.projectDir, task.branch)
+      const res = await window.api.mergeTask(task.projectDir, task.branch, task.id)
       if (!res.ok) {
         window.alert(`Merge başarısız:\n${res.error}`)
         return

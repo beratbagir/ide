@@ -89,8 +89,8 @@ const api = {
   reviewRun: (args: ReviewRunArgs): Promise<ReviewRunResult> =>
     ipcRenderer.invoke(IPC.REVIEW_RUN, args),
 
-  mergeTask: (projectDir: string, branch: string): Promise<MergeResult> =>
-    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch }),
+  mergeTask: (projectDir: string, branch: string, taskId?: string): Promise<MergeResult> =>
+    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch, taskId }),
 
   fsRead: (path: string): Promise<FileReadResult> => ipcRenderer.invoke(IPC.FS_READ, path),
 

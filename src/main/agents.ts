@@ -272,14 +272,42 @@ YALNIZCA şu biçimde geçerli bir JSON döndür, başka hiçbir metin yazma:
 
 // ── Merge (inceleme kapısından sonra) ───────────────
 
-export async function mergeTaskBranch(projectDir: string, branch: string): Promise<MergeResult> {
+export async function mergeTaskBranch(
+  projectDir: string,
+  branch: string,
+  taskId?: string
+): Promise<MergeResult> {
   try {
     const info = await gitInfo(projectDir)
     if (!info.isRepo || !info.root) return { ok: false, error: 'Git deposu bulunamadı.' }
     const root = info.root
     try {
-      await git(root, 'merge', '--no-ff', '-m', `Merge ${branch} (Agent Workspace inceleme kapısı)`, branch)
-      return { ok: true }
+      // A3 — AI-değişiklik etiketleme: merge commit'i git trailer'larıyla
+      // kalıcı olarak işaretlenir; hangi değişikliğin AI üretimi olduğu
+      // git geçmişinden her zaman okunabilir.
+      const message =
+        `Merge ${branch} (Agent Workspace inceleme kapısı)\n\n` +
+        `AI-Assisted: ${branch}` +
+        (taskId ? `\nTask-ID: ${taskId}` : '')
+      await git(root, 'merge', '--no-ff', '-m', message, branch)
+
+      // İzlenebilirlik istatistikleri: merge sha + birinci ebeveyne göre fark.
+      const mergeSha = await git(root, 'rev-parse', 'HEAD')
+      let insertions = 0
+      let deletions = 0
+      let files = 0
+      try {
+        const numstat = await git(root, 'diff', '--numstat', 'HEAD^1', 'HEAD')
+        for (const line of numstat.split('\n').filter(Boolean)) {
+          const [ins, del] = line.split('\t')
+          files++
+          insertions += Number(ins) || 0
+          deletions += Number(del) || 0
+        }
+      } catch {
+        /* istatistik alınamazsa merge yine başarılıdır */
+      }
+      return { ok: true, mergeSha, insertions, deletions, files }
     } catch (e) {
       // Çakışma vb. — çalışma kopyasını temiz bırak.
       try {

@@ -194,8 +194,25 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.REVIEW_RUN, (_e, args: ReviewArgs) => runReview(args))
   ipcMain.handle(
     IPC.TASK_MERGE,
-    (_e, { projectDir, branch }: { projectDir: string; branch: string }) =>
-      mergeTaskBranch(projectDir, branch)
+    async (
+      _e,
+      { projectDir, branch, taskId }: { projectDir: string; branch: string; taskId?: string }
+    ) => {
+      const res = await mergeTaskBranch(projectDir, branch, taskId)
+      // A3 — başarılı merge'i görev → commit izlenebilirlik kaydına yaz.
+      if (res.ok && res.mergeSha && taskId) {
+        analytics?.recordAiChange({
+          taskId,
+          branch,
+          mergeSha: res.mergeSha,
+          project: projectDir,
+          files: res.files ?? 0,
+          insertions: res.insertions ?? 0,
+          deletions: res.deletions ?? 0
+        })
+      }
+      return res
+    }
   )
 
   ipcMain.handle(IPC.POLICY_GET, (_e, projectDir: string) => policyView(projectDir))
