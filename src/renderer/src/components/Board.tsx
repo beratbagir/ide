@@ -233,6 +233,16 @@ export function Board({
                           📄 {task.ownedFiles.length} dosya
                         </span>
                       )}
+                      {task.review?.gate?.ran && (
+                        <span
+                          className={`chip ${task.review.gate.ok ? 'chip-ok' : 'chip-bad'}`}
+                          title={task.review.gate.checks
+                            .map((c) => `${c.ok ? '✓' : '✗'} ${c.name} (${Math.round(c.ms / 1000)} sn)`)
+                            .join('\n')}
+                        >
+                          {task.review.gate.ok ? '🛡 Kapı ✓' : '🛡 Kapı ✗'}
+                        </span>
+                      )}
                       {task.review && (
                         <span
                           className={`chip ${task.review.approve ? 'chip-ok' : 'chip-bad'}`}

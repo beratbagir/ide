@@ -566,6 +566,24 @@ export function SwarmView({
                   ))}
                 </div>
               )}
+              {selected.review?.gate?.ran && (
+                <div className="swarm-gate">
+                  <div className="git-wt-title">
+                    🛡 Kalite kapısı {selected.review.gate.ok ? '— geçti' : '— DÜŞTÜ (merge bloke)'}
+                  </div>
+                  {selected.review.gate.checks.map((c) => (
+                    <details key={c.name} className={`gate-check ${c.ok ? 'gate-ok' : 'gate-bad'}`}>
+                      <summary>
+                        {c.ok ? '✓' : '✗'} {c.name}
+                        <span className="gate-meta">
+                          {Math.round(c.ms / 1000)} sn · {c.cmd}
+                        </span>
+                      </summary>
+                      {c.output && <pre className="gate-output">{c.output}</pre>}
+                    </details>
+                  ))}
+                </div>
+              )}
               {selected.review && (
                 <div className={`swarm-review ${selected.review.approve ? 'chip-ok' : 'chip-bad'}`}>
                   <b>{selected.review.approve ? '✓ Onaylandı' : '✗ Reddedildi'}</b>
