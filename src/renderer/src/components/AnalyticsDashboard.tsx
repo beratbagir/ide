@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { DashboardData, MetricCardData, TrendPoint } from '../../../shared/ipc'
+import type {
+  CacheHealthResult,
+  DashboardData,
+  MetricCardData,
+  TrendPoint
+} from '../../../shared/ipc'
 import { TASK_TYPE_LABEL } from './Board'
 
 // Yönetici panosu (TALIMAT §5): TOPLU ekip görünümü — verimlilik kartları,
@@ -187,12 +192,26 @@ const CARD_HINT: Record<string, string> = {
 
 interface Props {
   visible: boolean
+  /** Aktif proje — cache sağlık taraması (C4) bu klasörde koşar. */
+  projectDir: string
   onOpenConfig: (path: string) => void
 }
 
-export function AnalyticsDashboard({ visible, onOpenConfig }: Props): JSX.Element {
+export function AnalyticsDashboard({ visible, projectDir, onOpenConfig }: Props): JSX.Element {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
+  const [health, setHealth] = useState<CacheHealthResult | null>(null)
+  const [scanning, setScanning] = useState(false)
+
+  const scanHealth = useCallback(() => {
+    if (!projectDir) return
+    setScanning(true)
+    window.api
+      .cacheHealth(projectDir)
+      .then(setHealth)
+      .catch(() => {})
+      .finally(() => setScanning(false))
+  }, [projectDir])
 
   const load = useCallback(() => {
     setLoading(true)
@@ -379,6 +398,43 @@ export function AnalyticsDashboard({ visible, onOpenConfig }: Props): JSX.Elemen
           </table>
         </section>
       )}
+
+      <section className="analytics-table-wrap">
+        <div className="health-head">
+          <h3>Cache / bağlam sağlığı</h3>
+          <button className="btn" disabled={scanning || !projectDir} onClick={scanHealth}>
+            {scanning ? '🔎 Taranıyor…' : '🔎 Tara'}
+          </button>
+        </div>
+        {health === null ? (
+          <p className="health-hint">
+            CLAUDE.md ve prompt şablonlarını cache-öldüren desenler (öneke gömülü tarih,
+            oturum kimliği, kullanıcı değişkeni) için tarar. Önekteki en küçük değişiklik
+            sonrasının tamamını geçersiz kılar — sabit içerik başta, değişken içerik sonda.
+          </p>
+        ) : health.findings.length === 0 ? (
+          <p className="health-hint">
+            ✓ Sorun bulunamadı ({health.scanned.length > 0 ? health.scanned.join(', ') : 'taranacak dosya yok'}).
+          </p>
+        ) : (
+          <div className="health-findings">
+            {health.findings.map((f, i) => (
+              <div key={i} className={`health-item health-${f.severity}`}>
+                <div className="health-item-top">
+                  <b>
+                    {f.severity === 'kritik' ? '⛔' : '⚠'} {f.pattern}
+                  </b>
+                  <span className="health-loc">
+                    {f.file}:{f.line}
+                  </span>
+                </div>
+                <code className="health-snippet">{f.snippet}</code>
+                <p className="health-suggestion">{f.suggestion}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {data && (
         <footer className="analytics-foot">

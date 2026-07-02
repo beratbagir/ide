@@ -37,7 +37,8 @@ export const IPC = {
   ANALYTICS_DISMISS: 'analytics:dismissCard',
   ANALYTICS_TASK_EVENT: 'analytics:taskEvent',
   ANALYTICS_INFO: 'analytics:info',
-  AUDIT_EXPORT: 'analytics:auditExport'
+  AUDIT_EXPORT: 'analytics:auditExport',
+  CACHE_HEALTH: 'analytics:cacheHealth'
 } as const
 
 export interface PtyCreateOptions {
@@ -421,6 +422,23 @@ export interface CoachingCardData {
   teamMedian: number | null
   unit: 'ratio' | 'tokens' | 'count'
   createdAt: number
+}
+
+/** C4 — cache-öldüren desen bulgusu. */
+export interface CacheHealthFinding {
+  file: string
+  line: number
+  pattern: string
+  snippet: string
+  /** kritik = önek bölgesinde (ilk %40); uyari = dosyanın sonlarında. */
+  severity: 'kritik' | 'uyari'
+  suggestion: string
+}
+
+export interface CacheHealthResult {
+  ok: boolean
+  scanned: string[]
+  findings: CacheHealthFinding[]
 }
 
 /** Analitik katmanının kimlik/durum bilgisi (durum çubuğu vs. için). */

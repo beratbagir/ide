@@ -4,6 +4,7 @@ import { join } from 'path'
 import os from 'os'
 import { PtyManager } from './ptyManager'
 import { AnalyticsService } from './analytics'
+import { scanCacheHealth } from './analytics/cachehealth'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
@@ -279,6 +280,7 @@ app.whenReady().then(() => {
     analytics?.handleTaskEvent(ev)
   )
   ipcMain.handle(IPC.ANALYTICS_INFO, () => analytics?.info())
+  ipcMain.handle(IPC.CACHE_HEALTH, (_e, projectDir: string) => scanCacheHealth(projectDir))
 
   // C3 — denetim izini JSONL olarak dışa aktar (kaydetme diyaloğuyla).
   ipcMain.handle(IPC.AUDIT_EXPORT, async () => {
