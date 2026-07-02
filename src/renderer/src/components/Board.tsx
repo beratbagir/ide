@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { ModelPolicy, Task, TaskRole, TaskStatus, TaskType } from '../../../shared/ipc'
+import { useEffect, useState } from 'react'
+import type { ModelPolicy, Recipe, Task, TaskRole, TaskStatus, TaskType } from '../../../shared/ipc'
 
 interface Props {
   tasks: Task[]
@@ -67,6 +67,41 @@ export function Board({
   const [taskType, setTaskType] = useState<TaskType>('feature')
   const [model, setModel] = useState('')
   const [useWorktree, setUseWorktree] = useState(true)
+
+  // B3 — görev tarifleri (tek-tık workflow).
+  const [recipes, setRecipes] = useState<Recipe[]>([])
+  const [showRecipes, setShowRecipes] = useState(false)
+  const [selRecipe, setSelRecipe] = useState<Recipe | null>(null)
+  const [target, setTarget] = useState('')
+
+  useEffect(() => {
+    if (defaultDir) void window.api.recipesList(defaultDir).then(setRecipes)
+  }, [defaultDir])
+
+  /** Tariften görev üretir; istenirse hemen başlatır. */
+  const runRecipe = (recipe: Recipe, start: boolean): void => {
+    const hedef = target.trim()
+    if (recipe.needsTarget && !hedef) return
+    const now = Date.now()
+    const task: Task = {
+      id: crypto.randomUUID(),
+      title: recipe.needsTarget ? `${recipe.title}: ${hedef}` : recipe.title,
+      description: recipe.prompt.replace(/\{hedef\}/g, hedef),
+      projectDir: defaultDir,
+      status: 'backlog',
+      role: recipe.role ?? 'free',
+      taskType: recipe.taskType ?? 'feature',
+      model: recipe.model,
+      useWorktree: recipe.useWorktree ?? true,
+      createdAt: now,
+      updatedAt: now
+    }
+    onAdd(task)
+    if (start) onStart(task)
+    setSelRecipe(null)
+    setTarget('')
+    setShowRecipes(false)
+  }
 
   /** Politikanın bu görev tipi için önerdiği/zorladığı model. */
   const policyModel = modelPolicy
@@ -224,9 +259,79 @@ export function Board({
                 )}
 
                 {!showForm && (
-                  <button className="btn column-add-btn" onClick={() => setShowForm(true)}>
-                    ＋ Görev ekle
-                  </button>
+                  <div className="column-add-row">
+                    <button className="btn column-add-btn" onClick={() => setShowForm(true)}>
+                      ＋ Görev ekle
+                    </button>
+                    <button
+                      className={`btn column-add-btn${showRecipes ? ' btn-toggled' : ''}`}
+                      title="Hazır tarifler: doğru prompt + model + izolasyon, tek tıkla"
+                      onClick={() => {
+                        setShowRecipes((v) => !v)
+                        setSelRecipe(null)
+                      }}
+                    >
+                      ⚡ Tarifler
+                    </button>
+                  </div>
+                )}
+
+                {!showForm && showRecipes && (
+                  <div className="recipe-list">
+                    {recipes.map((r) =>
+                      selRecipe?.id === r.id ? (
+                        <div key={r.id} className="recipe-form">
+                          <div className="recipe-title">
+                            {r.emoji} {r.title}
+                          </div>
+                          {r.needsTarget && (
+                            <input
+                              autoFocus
+                              placeholder="Hedef (modül / dosya / konu)"
+                              value={target}
+                              onChange={(e) => setTarget(e.target.value)}
+                              onKeyDown={(e) =>
+                                e.key === 'Enter' && canStart && runRecipe(r, true)
+                              }
+                            />
+                          )}
+                          <div className="task-form-actions">
+                            <button
+                              className="btn btn-primary"
+                              disabled={(r.needsTarget && !target.trim()) || !canStart}
+                              title={canStart ? 'Görevi ekle ve panelde başlat' : 'Panel ızgarası dolu'}
+                              onClick={() => runRecipe(r, true)}
+                            >
+                              ▶ Ekle ve başlat
+                            </button>
+                            <button
+                              className="btn"
+                              disabled={r.needsTarget && !target.trim()}
+                              onClick={() => runRecipe(r, false)}
+                            >
+                              Sadece ekle
+                            </button>
+                            <button className="btn" onClick={() => setSelRecipe(null)}>
+                              ↩
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          key={r.id}
+                          className="btn recipe-btn"
+                          title={`${r.prompt.slice(0, 140)}…\n\nmodel: ${r.model ?? 'otomatik'} · tip: ${r.taskType ?? 'feature'}${r.useWorktree ? ' · worktree' : ''}`}
+                          onClick={() => {
+                            setSelRecipe(r)
+                            setTarget('')
+                            if (!r.needsTarget) return
+                          }}
+                        >
+                          {r.emoji} {r.title}
+                        </button>
+                      )
+                    )}
+                  </div>
                 )}
               </div>
             )}

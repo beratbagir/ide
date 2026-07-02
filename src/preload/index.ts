@@ -17,6 +17,7 @@ import {
   type MergeResult,
   type ProjectPolicyView,
   type PromptTemplate,
+  type Recipe,
   type ReviewRunResult,
   type SwarmPlanResult,
   type WorktreeAddResult,
@@ -113,6 +114,9 @@ const api = {
 
   promptsSeed: (projectDir: string): Promise<PromptTemplate[]> =>
     ipcRenderer.invoke(IPC.PROMPTS_SEED, projectDir),
+
+  recipesList: (projectDir: string): Promise<Recipe[]> =>
+    ipcRenderer.invoke(IPC.RECIPES_LIST, projectDir),
 
   // ── Verimlilik analitiği ──────────────────────────
 

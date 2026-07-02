@@ -29,6 +29,7 @@ export const IPC = {
   POLICY_INIT: 'policy:init',
   PROMPTS_LIST: 'prompts:list',
   PROMPTS_SEED: 'prompts:seed',
+  RECIPES_LIST: 'recipes:list',
   ANALYTICS_DASHBOARD: 'analytics:dashboard',
   ANALYTICS_CARDS: 'analytics:cards',
   ANALYTICS_DISMISS: 'analytics:dismissCard',
@@ -283,6 +284,23 @@ export interface ProjectPolicyView {
   /** Tanımlı kalite kontrolü adları (A1). */
   checkNames: string[]
   modelPolicy: ModelPolicy | null
+}
+
+// ── Görev tarifleri (B3) ────────────────────────────
+
+/** Tek-tık workflow tarifi — prompt + model + izolasyon hazır gelir. */
+export interface Recipe {
+  id: string
+  title: string
+  emoji?: string
+  /** Ajan talimatı; `{hedef}` başlatırken doldurulur. */
+  prompt: string
+  /** true → başlatmadan önce hedef girişi istenir. */
+  needsTarget?: boolean
+  taskType?: TaskType
+  role?: TaskRole
+  model?: string
+  useWorktree?: boolean
 }
 
 // ── Prompt kütüphanesi (B1) ─────────────────────────

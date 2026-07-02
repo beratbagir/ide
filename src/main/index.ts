@@ -9,6 +9,7 @@ import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeR
 import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
 import { ensurePolicyFile, policyView } from './qualitygate'
 import { listPrompts, seedPrompts } from './prompts'
+import { listRecipes } from './recipes'
 import {
   IPC,
   type AnalyticsTaskEvent,
@@ -247,6 +248,7 @@ app.whenReady().then(() => {
   })
   ipcMain.handle(IPC.PROMPTS_LIST, (_e, projectDir: string) => listPrompts(projectDir))
   ipcMain.handle(IPC.PROMPTS_SEED, (_e, projectDir: string) => seedPrompts(projectDir))
+  ipcMain.handle(IPC.RECIPES_LIST, (_e, projectDir: string) => listRecipes(projectDir))
 
   ipcMain.handle(IPC.ANALYTICS_DASHBOARD, () => analytics?.dashboard())
   ipcMain.handle(IPC.ANALYTICS_CARDS, () => analytics?.cards() ?? [])
