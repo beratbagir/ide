@@ -240,6 +240,21 @@ export interface MergeResult {
   insertions?: number
   deletions?: number
   files?: number
+  /** D3 — olay bağı için değişen dosya yolları. */
+  changedFiles?: string[]
+}
+
+/** D3 — merge sonrası gözlemlenebilirlik olayı bağı. */
+export interface IncidentRow {
+  issueId: string
+  title: string
+  url: string
+  firstSeen: number
+  taskId: string
+  branch: string
+  mergeSha: string
+  /** Olayın culprit'i merge'in değiştirdiği bir dosyayla eşleştiyse o yol (güçlü bağ). */
+  matchedPath: string | null
 }
 
 /** A3 — göreve bağlı AI katkısı kaydı (SQLite ai_changes). */
@@ -414,6 +429,8 @@ export interface DashboardData {
   byTaskType: TaskTypeRow[]
   /** A3 — son birleşen AI katkıları (görev → commit izlenebilirliği). */
   aiChanges: AiChangeRow[]
+  /** D3 — merge sonrası bağlanan olaylar. */
+  incidents: IncidentRow[]
   /** "Ortak bir düzeltme nerede işe yarar" vurgusu (sistemik öneri). */
   opportunity: { metric: string; message: string } | null
   collector: {

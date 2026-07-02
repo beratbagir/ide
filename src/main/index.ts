@@ -259,7 +259,8 @@ app.whenReady().then(() => {
           project: projectDir,
           files: res.files ?? 0,
           insertions: res.insertions ?? 0,
-          deletions: res.deletions ?? 0
+          deletions: res.deletions ?? 0,
+          changedFiles: res.changedFiles
         })
       }
       return res

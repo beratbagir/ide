@@ -399,6 +399,42 @@ export function AnalyticsDashboard({ visible, projectDir, onOpenConfig }: Props)
         </section>
       )}
 
+      {data && data.incidents.length > 0 && (
+        <section className="analytics-table-wrap">
+          <h3>Merge sonrası olaylar (D3 — olay bağı)</h3>
+          <table className="analytics-table">
+            <thead>
+              <tr>
+                <th>Olay</th>
+                <th>Dal</th>
+                <th>Bağ</th>
+                <th>İlk görülme</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.incidents.map((inc) => (
+                <tr key={`${inc.issueId}-${inc.mergeSha}`}>
+                  <td title={inc.url}>{inc.title || inc.issueId}</td>
+                  <td>🌿 {inc.branch}</td>
+                  <td>
+                    {inc.matchedPath ? (
+                      <span className="chip chip-bad" title={`Eşleşen dosya: ${inc.matchedPath}`}>
+                        dosya eşleşti
+                      </span>
+                    ) : (
+                      <span className="chip" title="Yalnızca zaman penceresi — zayıf bağ">
+                        zaman
+                      </span>
+                    )}
+                  </td>
+                  <td>{new Date(inc.firstSeen).toLocaleString('tr-TR')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       <section className="analytics-table-wrap">
         <div className="health-head">
           <h3>Cache / bağlam sağlığı</h3>

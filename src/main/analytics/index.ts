@@ -14,6 +14,7 @@ import { COACHING } from './coach'
 import { configFile, ensureConfigFile, loadConfig, type AnalyticsConfig } from './config'
 import { AnalyticsDb, type DailyCounter, type TaskCounter } from './db'
 import { buildDashboard, dayString } from './metrics'
+import { IncidentScanner } from './incidents'
 import { OtlpCollector, type LogEvent, type MetricPoint } from './otlp'
 import { RegretScanner } from './regret'
 import { SessionScanner } from './sessions'
@@ -30,6 +31,7 @@ export class AnalyticsService {
   private scanner: SessionScanner
   private coach: Coach
   private regret: RegretScanner
+  private incidents: IncidentScanner
   private userDataDir: string
   private timers: ReturnType<typeof setInterval>[] = []
   private lastScanAt = 0
@@ -44,6 +46,7 @@ export class AnalyticsService {
     this.scanner = new SessionScanner(this.db, () => this.config.identity)
     this.coach = new Coach(this.db, () => this.config, this.scanner)
     this.regret = new RegretScanner(this.db, () => this.config)
+    this.incidents = new IncidentScanner(this.db, () => this.config)
     this.collector = new OtlpCollector(
       (p) => this.onMetric(p),
       (e) => this.onLog(e),
@@ -100,6 +103,10 @@ export class AnalyticsService {
     // A4 — pişmanlık taraması (async, en-iyi-çaba).
     this.regret.scan().catch((e) => {
       console.error('[analytics] pişmanlık taraması başarısız:', e)
+    })
+    // D3 — olay bağı taraması (yapılandırılmışsa).
+    this.incidents.scan().catch((e) => {
+      console.error('[analytics] olay taraması başarısız:', e)
     })
   }
 
@@ -349,12 +356,13 @@ export class AnalyticsService {
     files: number
     insertions: number
     deletions: number
+    changedFiles?: string[]
   }): void {
     try {
       this.db.run(
         `INSERT OR REPLACE INTO ai_changes
-           (merge_sha, task_id, branch, project, files, insertions, deletions, merged_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (merge_sha, task_id, branch, project, files, insertions, deletions, merged_at, files_list)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           row.mergeSha,
           row.taskId,
@@ -363,7 +371,8 @@ export class AnalyticsService {
           row.files,
           row.insertions,
           row.deletions,
-          Date.now()
+          Date.now(),
+          JSON.stringify(row.changedFiles ?? [])
         ]
       )
     } catch (e) {
@@ -380,6 +389,7 @@ export class AnalyticsService {
       const cfg = this.config
       const from = dayString(new Date(Date.now() - cfg.windowDays * 86400_000))
       return buildDashboard(this.db, cfg, {
+        incidents: this.incidents.list(),
         cacheNoRead: this.scanner.noReadShare(from),
         collector: {
           ...this.collector.getStats(),
@@ -408,6 +418,7 @@ export class AnalyticsService {
         },
         byTaskType: [],
         aiChanges: [],
+        incidents: [],
         opportunity: null,
         collector: {
           running: false,
