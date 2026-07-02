@@ -30,13 +30,24 @@ function nextPaneTitle(): string {
 }
 
 /**
- * Görev metninden PowerShell'de güvenli bir `claude '<prompt>'` komutu üretir.
- * Tek tırnak içinde her şey literaldir; içerideki tek tırnaklar ikilenir.
+ * Görev metninden, role göre çerçevelenmiş ve PowerShell'de güvenli bir
+ * `claude '<prompt>'` komutu üretir. Tek tırnak içinde her şey literaldir;
+ * içerideki tek tırnaklar ikilenir.
  */
 function buildClaudeCommand(task: Task): string {
-  const prompt = `${task.title}${task.description ? ' — ' + task.description : ''}`
-    .replace(/\r?\n/g, ' ')
-    .replace(/'/g, "''")
+  let text = `${task.title}${task.description ? ' — ' + task.description : ''}`
+
+  if (task.role === 'builder') {
+    const files =
+      task.ownedFiles && task.ownedFiles.length > 0
+        ? ` SADECE şu dosyalara dokunabilirsin (dosya sahipliği kuralı): ${task.ownedFiles.join(', ')}. Bu listede olmayan hiçbir dosyayı değiştirme; gerekiyorsa durup bildir.`
+        : ''
+    text = `Rolün: BUILDER. Görevin yalnızca aşağıdaki işi yapmak.${files} İş bitince değişiklikleri commit'le. Görev: ${text}`
+  } else if (task.role === 'scout') {
+    text = `Rolün: SCOUT. SALT-OKUNUR keşif/araştırma yap — hiçbir dosyayı değiştirme, hiçbir komutla durum bozma. Sonunda bulgularını madde madde raporla. Görev: ${text}`
+  }
+
+  const prompt = text.replace(/\r?\n/g, ' ').replace(/'/g, "''")
   return `claude '${prompt}'`
 }
 
@@ -49,6 +60,8 @@ export default function App(): JSX.Element {
   const tasksLoaded = useRef(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [gitRefreshToken, setGitRefreshToken] = useState(0)
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
+  const [mergingId, setMergingId] = useState<string | null>(null)
 
   // Açılışta: ev dizini, kayıtlı görevler ve ilk panel.
   useEffect(() => {
@@ -167,6 +180,106 @@ export default function App(): JSX.Element {
     [panes.length]
   )
 
+  // ── Swarm / inceleme kapısı ──────────────────────
+
+  /** Coordinator'a planlatır; dönen alt görevleri panoya ekler. */
+  const swarmPlan = useCallback(
+    async (prompt: string, dir: string): Promise<string | null> => {
+      const res = await window.api.swarmPlan(dir, prompt)
+      if (!res.ok || !res.subtasks) return res.error ?? 'Bilinmeyen hata.'
+
+      // Dosya sahipliği çakışması kontrolü (koordinatöre güven ama doğrula).
+      const seen = new Map<string, string>()
+      const conflicts: string[] = []
+      for (const st of res.subtasks) {
+        for (const f of st.files) {
+          const key = f.replace(/\\/g, '/').toLowerCase()
+          const owner = seen.get(key)
+          if (owner && owner !== st.title) conflicts.push(`${f} → "${owner}" ve "${st.title}"`)
+          else seen.set(key, st.title)
+        }
+      }
+      if (conflicts.length > 0) {
+        return `Koordinatör dosya sahipliği kuralını ihlal etti:\n${conflicts.join('\n')}\nTekrar deneyin.`
+      }
+
+      const swarmId = crypto.randomUUID()
+      const now = Date.now()
+      setTasks((prev) => [
+        ...prev,
+        ...res.subtasks!.map((st) => ({
+          id: crypto.randomUUID(),
+          title: st.title,
+          description: st.description,
+          projectDir: dir,
+          status: 'backlog' as TaskStatus,
+          role: 'builder' as const,
+          ownedFiles: st.files,
+          useWorktree: true,
+          swarmId,
+          createdAt: now,
+          updatedAt: now
+        }))
+      ])
+      return null
+    },
+    []
+  )
+
+  /** İnceleme kapısı: Reviewer ajanını görevin worktree'sinde çalıştırır. */
+  const reviewTask = useCallback(async (task: Task) => {
+    if (!task.worktreePath) {
+      window.alert('Bu görevin worktree kaydı yok — inceleme yalnızca izole görevlerde çalışır.')
+      return
+    }
+    setReviewingId(task.id)
+    try {
+      const res = await window.api.reviewRun({
+        projectDir: task.projectDir,
+        worktreePath: task.worktreePath,
+        title: task.title,
+        description: task.description,
+        ownedFiles: task.ownedFiles
+      })
+      if (!res.ok || !res.review) {
+        window.alert(`İnceleme başarısız:\n${res.error}`)
+        return
+      }
+      const review = res.review
+      setTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, review, updatedAt: Date.now() } : t))
+      )
+    } finally {
+      setReviewingId(null)
+    }
+  }, [])
+
+  /** Merge — yalnızca Reviewer onayından sonra çağrılabilir. */
+  const mergeTask = useCallback(async (task: Task) => {
+    if (!task.branch || !task.review?.approve) return
+    setMergingId(task.id)
+    try {
+      const res = await window.api.mergeTask(task.projectDir, task.branch)
+      if (!res.ok) {
+        window.alert(`Merge başarısız:\n${res.error}`)
+        return
+      }
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === task.id ? { ...t, status: 'done', updatedAt: Date.now() } : t
+        )
+      )
+      // Birleşen dalın worktree'si artık gereksiz — sessizce kaldırmayı dene.
+      const info = await window.api.gitInfo(task.projectDir)
+      if (info.isRepo && info.root && task.worktreePath) {
+        await window.api.worktreeRemove(info.root, task.worktreePath, false)
+      }
+      setGitRefreshToken((t) => t + 1)
+    } finally {
+      setMergingId(null)
+    }
+  }, [])
+
   return (
     <div className="app">
       <header className="toolbar">
@@ -246,10 +359,15 @@ export default function App(): JSX.Element {
             tasks={tasks}
             defaultDir={projectDir}
             canStart={panes.length < MAX_PANES}
+            reviewingId={reviewingId}
+            mergingId={mergingId}
             onAdd={addTask}
             onDelete={deleteTask}
             onMove={moveTask}
             onStart={(task) => void startTask(task)}
+            onSwarm={swarmPlan}
+            onReview={(task) => void reviewTask(task)}
+            onMerge={(task) => void mergeTask(task)}
           />
         )}
       </div>

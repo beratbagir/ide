@@ -163,9 +163,15 @@ yan klasöründe worktree açılır, ajan orada koşar. Kenar çubuğundan workt
 panelde açılabilir / kaldırılabilir; kaydedilmemiş değişiklik varsa zorla
 kaldırma onay ister.)*
 
-### Aşama 4 — Swarm
+### Aşama 4 — Swarm ✅
 Coordinator / Builder / Scout / Reviewer rolleri, dosya sahipliği ve inceleme
-kapısı (Bölüm 6).
+kapısı (Bölüm 6). *(Teslim edildi: panodaki "🐝 Swarm" formu isteği headless
+Coordinator'a — `claude -p` — planlatır; alt görevler dosya sahipliğiyle panoya
+düşer, uygulama sahiplik çakışmasını ayrıca doğrular. Builder/Scout rolleri
+başlatma komutuna talimat olarak işlenir. "İnceleme" sütununda 🔍 İncele:
+uygulama worktree diff'ini ve sahiplik ihlallerini çıkarır, headless Reviewer
+karar verir; yalnızca onaylı görevler ⇤ Birleştir ile merge edilir. Merge
+sonrası worktree otomatik temizlenir, çakışmada merge geri alınır.)*
 
 ### Aşama 5 — Hafif editör (opsiyonel)
 Diff'e bakmak ve küçük düzenlemeler için CodeMirror tabanlı panel.
@@ -188,6 +194,7 @@ agent-workspace/
     │   ├── index.ts
     │   ├── ptyManager.ts
     │   ├── git.ts         # gitInfo, worktree ekle/listele/kaldır
+    │   ├── agents.ts      # headless claude -p: coordinator, reviewer, merge
     │   └── store.ts       # görevlerin JSON kalıcılığı (userData/tasks.json)
     ├── preload/           # güvenli IPC köprüsü (contextBridge)
     │   └── index.ts
@@ -201,9 +208,6 @@ agent-workspace/
                 ├── TerminalPane.tsx
                 ├── Board.tsx      # kanban panosu
                 └── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
-
-İleride eklenecek: src/main/orchestration/ (swarm mantığı: roller, dosya
-sahipliği, inceleme).
 ```
 
 ---
@@ -232,4 +236,4 @@ sonraki açılışlarda oturum hatırlanır.
 
 ---
 
-*Sonraki adım: Aşama 4 (Swarm — roller, dosya sahipliği, inceleme kapısı).*
+*Sonraki adım: Aşama 5 (hafif editör, opsiyonel) veya Aşama 6 (cila).*

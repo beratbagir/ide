@@ -431,6 +431,11 @@ body {
   color: var(--text-dim);
 }
 
+.column-add-row {
+  display: flex;
+  gap: 6px;
+}
+
 .column-cards {
   flex: 1;
   overflow-y: auto;
@@ -479,12 +484,68 @@ body {
   user-select: text;
 }
 
+.card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.chip {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.chip-role-builder {
+  color: #89b4fa;
+  border-color: #89b4fa55;
+}
+
+.chip-role-scout {
+  color: #cba6f7;
+  border-color: #cba6f755;
+}
+
+.chip-ok {
+  color: #a6e3a1;
+  border-color: #a6e3a155;
+}
+
+.chip-bad {
+  color: #f38ba8;
+  border-color: #f38ba855;
+}
+
 .card-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   margin-top: 8px;
+}
+
+.card-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-review {
+  background: #f9e2af;
+  border-color: #f9e2af;
+  color: #11111b;
+  font-weight: 600;
+  padding: 3px 10px;
+  font-size: 11.5px;
+}
+
+.btn-review:hover:not(:disabled) {
+  filter: brightness(1.1);
 }
 
 .card-dir {
@@ -561,4 +622,24 @@ body {
 
 .task-form-check input {
   accent-color: var(--accent);
+}
+
+.task-form-select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.task-form-swarm {
+  border-color: #f9e2af55;
+}
+
+.swarm-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.4;
 }

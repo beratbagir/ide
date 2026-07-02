@@ -6,11 +6,22 @@ import {
   type PtyCreateOptions,
   type PtyDataPayload,
   type PtyExitPayload,
+  type MergeResult,
+  type ReviewRunResult,
+  type SwarmPlanResult,
   type Task,
   type WorktreeAddResult,
   type WorktreeInfo,
   type WorktreeRemoveResult
 } from '../shared/ipc'
+
+interface ReviewRunArgs {
+  projectDir: string
+  worktreePath: string
+  title: string
+  description: string
+  ownedFiles?: string[]
+}
 
 const api = {
   ptyCreate: (opts: PtyCreateOptions): Promise<void> =>
@@ -55,7 +66,16 @@ const api = {
     ipcRenderer.invoke(IPC.WT_ADD, { projectDir, title }),
 
   worktreeRemove: (root: string, path: string, force: boolean): Promise<WorktreeRemoveResult> =>
-    ipcRenderer.invoke(IPC.WT_REMOVE, { root, path, force })
+    ipcRenderer.invoke(IPC.WT_REMOVE, { root, path, force }),
+
+  swarmPlan: (projectDir: string, prompt: string): Promise<SwarmPlanResult> =>
+    ipcRenderer.invoke(IPC.SWARM_PLAN, { projectDir, prompt }),
+
+  reviewRun: (args: ReviewRunArgs): Promise<ReviewRunResult> =>
+    ipcRenderer.invoke(IPC.REVIEW_RUN, args),
+
+  mergeTask: (projectDir: string, branch: string): Promise<MergeResult> =>
+    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch })
 }
 
 export type Api = typeof api

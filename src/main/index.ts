@@ -5,6 +5,7 @@ import os from 'os'
 import { PtyManager } from './ptyManager'
 import { loadTasks, saveTasks } from './store'
 import { gitInfo, worktreeAdd, worktreeList, worktreeRemove } from './git'
+import { mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
 import { IPC, type FsEntry, type PtyCreateOptions, type Task } from '../shared/ipc'
 
 const manager = new PtyManager()
@@ -80,6 +81,18 @@ app.whenReady().then(() => {
     IPC.WT_REMOVE,
     (_e, { root, path, force }: { root: string; path: string; force: boolean }) =>
       worktreeRemove(root, path, force)
+  )
+
+  ipcMain.handle(
+    IPC.SWARM_PLAN,
+    (_e, { projectDir, prompt }: { projectDir: string; prompt: string }) =>
+      planSwarm(projectDir, prompt)
+  )
+  ipcMain.handle(IPC.REVIEW_RUN, (_e, args: ReviewArgs) => runReview(args))
+  ipcMain.handle(
+    IPC.TASK_MERGE,
+    (_e, { projectDir, branch }: { projectDir: string; branch: string }) =>
+      mergeTaskBranch(projectDir, branch)
   )
 
   createWindow()

@@ -1,0 +1,247 @@
+import { spawn } from 'child_process'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
+import { gitInfo } from './git'
+import type {
+  MergeResult,
+  ReviewRunResult,
+  SwarmPlanResult,
+  SwarmSubtask
+} from '../shared/ipc'
+
+const run = promisify(execFile)
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await run('git', ['-C', cwd, ...args], {
+    windowsHide: true,
+    maxBuffer: 16 * 1024 * 1024
+  })
+  return stdout.trim()
+}
+
+/**
+ * Resmi Claude Code'u headless (`claude -p`) çalıştırır; prompt stdin'den verilir.
+ * Model çağrıları kullanıcının kendi Max oturumu üzerinden, resmi araçla gider —
+ * uyumluluk sınırının içindeyiz (bkz. DOKUMAN.md §3).
+ */
+function runClaude(cwd: string, prompt: string, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // Windows'ta `claude` bir .cmd şimi olabilir → shell üzerinden çağır.
+    const child = spawn('claude', ['-p'], {
+      cwd,
+      shell: true,
+      windowsHide: true,
+      env: process.env
+    })
+
+    let out = ''
+    let err = ''
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', (d: string) => (out += d))
+    child.stderr.on('data', (d: string) => (err += d))
+
+    const timer = setTimeout(() => {
+      child.kill()
+      reject(new Error(`Ajan ${Math.round(timeoutMs / 60000)} dakika içinde yanıt vermedi.`))
+    }, timeoutMs)
+
+    child.on('error', (e) => {
+      clearTimeout(timer)
+      reject(new Error(`claude çalıştırılamadı: ${e.message}. Claude Code kurulu mu?`))
+    })
+
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (code === 0) resolve(out.trim())
+      else reject(new Error(err.trim() || `claude ${code} koduyla çıktı.`))
+    })
+
+    child.stdin.write(prompt, 'utf8')
+    child.stdin.end()
+  })
+}
+
+/** Ajan çıktısındaki ilk JSON nesnesini ayıklar (öncesinde/sonrasında metin olabilir). */
+function extractJson<T>(text: string): T {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start === -1 || end <= start) throw new Error('Ajan çıktısında JSON bulunamadı.')
+  return JSON.parse(text.slice(start, end + 1)) as T
+}
+
+// ── Coordinator ─────────────────────────────────────
+
+function coordinatorPrompt(userPrompt: string): string {
+  return `Sen bir yazılım ekibi KOORDİNATÖRÜSÜN. Bu depoyu incele ve aşağıdaki isteği,
+paralel çalışabilecek alt görevlere böl.
+
+KURALLAR:
+- En fazla 6 alt görev.
+- Her alt görev tek başına, diğerlerine bağımlı olmadan tamamlanabilir olmalı.
+- İki alt görev ASLA aynı dosyaya dokunmamalı (dosya sahipliği kuralı).
+- Her alt görev için dokunacağı dosya yollarını listele (mevcut ya da yeni
+  oluşturulacak; depo köküne göreli).
+- "description" alanı, o görevi yapacak Builder ajanına verilecek net ve
+  ayrıntılı talimat olsun (bağlam, kabul ölçütleri, dikkat edilecekler).
+
+YALNIZCA aşağıdaki biçimde geçerli bir JSON döndür; önce ya da sonra başka
+hiçbir metin yazma:
+{"subtasks":[{"title":"...","description":"...","files":["yol/dosya1","yol/dosya2"]}]}
+
+İSTEK:
+${userPrompt}`
+}
+
+export async function planSwarm(projectDir: string, prompt: string): Promise<SwarmPlanResult> {
+  try {
+    const out = await runClaude(projectDir, coordinatorPrompt(prompt), 5 * 60_000)
+    const parsed = extractJson<{ subtasks?: unknown }>(out)
+    if (!Array.isArray(parsed.subtasks) || parsed.subtasks.length === 0) {
+      throw new Error('Koordinatör geçerli bir alt görev listesi döndürmedi.')
+    }
+    const subtasks: SwarmSubtask[] = parsed.subtasks.map((s) => {
+      const st = s as Partial<SwarmSubtask>
+      if (!st.title || typeof st.title !== 'string') {
+        throw new Error('Alt görevlerden biri başlıksız.')
+      }
+      return {
+        title: st.title,
+        description: typeof st.description === 'string' ? st.description : '',
+        files: Array.isArray(st.files) ? st.files.filter((f) => typeof f === 'string') : []
+      }
+    })
+    return { ok: true, subtasks }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+// ── Reviewer ────────────────────────────────────────
+
+const DIFF_LIMIT = 40_000
+
+/** Yolları karşılaştırma için normalize et (ayraçlar, büyük/küçük). */
+function normPath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+}
+
+export interface ReviewArgs {
+  projectDir: string
+  worktreePath: string
+  title: string
+  description: string
+  ownedFiles?: string[]
+}
+
+export async function runReview(args: ReviewArgs): Promise<ReviewRunResult> {
+  try {
+    const wt = args.worktreePath
+
+    // Yeni (untracked) dosyalar da diff'te görünsün.
+    await git(wt, 'add', '-N', '.')
+
+    const status = await git(wt, 'status', '--porcelain')
+    const changedFiles = status
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const path = line.slice(3).trim()
+        // "R  eski -> yeni" biçiminde yeni adı al.
+        return path.includes(' -> ') ? path.split(' -> ')[1] : path
+      })
+
+    if (changedFiles.length === 0) {
+      return {
+        ok: true,
+        review: {
+          approve: false,
+          notes: 'Worktree içinde hiçbir değişiklik yok — birleştirilecek bir şey bulunamadı.',
+          changedFiles: [],
+          violations: [],
+          at: Date.now()
+        }
+      }
+    }
+
+    const owned = (args.ownedFiles ?? []).map(normPath)
+    const violations =
+      owned.length > 0
+        ? changedFiles.filter((f) => !owned.includes(normPath(f)))
+        : []
+
+    let diff = await git(wt, 'diff', 'HEAD')
+    if (diff.length > DIFF_LIMIT) {
+      diff = diff.slice(0, DIFF_LIMIT) + '\n... [diff kırpıldı]'
+    }
+
+    const prompt = `Sen bir kod inceleme (REVIEWER) ajanısın. Aşağıdaki görev için bu
+worktree'de yapılan değişiklikleri incele. Gerekirse dosyaları da okuyabilirsin.
+
+GÖREV: ${args.title}
+TALİMAT: ${args.description || '(yok)'}
+${
+  owned.length > 0
+    ? `SAHİP OLUNAN DOSYALAR (yalnızca bunlara dokunulmalıydı):\n${(args.ownedFiles ?? []).join('\n')}`
+    : 'Dosya sahipliği tanımlanmamış.'
+}
+
+DEĞİŞEN DOSYALAR:
+${changedFiles.join('\n')}
+${
+  violations.length > 0
+    ? `\n⚠ SAHİPLİK İHLALİ — şu dosyalar görevin sahipliği DIŞINDA:\n${violations.join('\n')}`
+    : ''
+}
+
+DIFF:
+${diff}
+
+Şunlara göre değerlendir: görev talimatına uygunluk, doğruluk, bariz hata veya
+güvenlik sorunu, dosya sahipliği ihlali. Sahiplik ihlali varsa reddet.
+
+YALNIZCA şu biçimde geçerli bir JSON döndür, başka hiçbir metin yazma:
+{"approve":true,"notes":"kısa gerekçe; bulgular madde madde"}`
+
+    const out = await runClaude(wt, prompt, 8 * 60_000)
+    const verdict = extractJson<{ approve?: boolean; notes?: string }>(out)
+
+    return {
+      ok: true,
+      review: {
+        approve: verdict.approve === true && violations.length === 0,
+        notes: typeof verdict.notes === 'string' ? verdict.notes : '(gerekçe yok)',
+        changedFiles,
+        violations,
+        at: Date.now()
+      }
+    }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+// ── Merge (inceleme kapısından sonra) ───────────────
+
+export async function mergeTaskBranch(projectDir: string, branch: string): Promise<MergeResult> {
+  try {
+    const info = await gitInfo(projectDir)
+    if (!info.isRepo || !info.root) return { ok: false, error: 'Git deposu bulunamadı.' }
+    const root = info.root
+    try {
+      await git(root, 'merge', '--no-ff', '-m', `Merge ${branch} (Agent Workspace inceleme kapısı)`, branch)
+      return { ok: true }
+    } catch (e) {
+      // Çakışma vb. — çalışma kopyasını temiz bırak.
+      try {
+        await git(root, 'merge', '--abort')
+      } catch {
+        /* abort edilecek merge yoksa sorun değil */
+      }
+      throw e
+    }
+  } catch (e) {
+    const any = e as { stderr?: string; message?: string }
+    return { ok: false, error: (any.stderr || any.message || String(e)).trim() }
+  }
+}

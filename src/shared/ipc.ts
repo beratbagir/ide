@@ -15,7 +15,10 @@ export const IPC = {
   GIT_INFO: 'git:info',
   WT_LIST: 'git:worktreeList',
   WT_ADD: 'git:worktreeAdd',
-  WT_REMOVE: 'git:worktreeRemove'
+  WT_REMOVE: 'git:worktreeRemove',
+  SWARM_PLAN: 'swarm:plan',
+  REVIEW_RUN: 'review:run',
+  TASK_MERGE: 'git:mergeTask'
 } as const
 
 export interface PtyCreateOptions {
@@ -39,6 +42,19 @@ export interface PtyExitPayload {
 
 export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'done'
 
+/** Ajan rolü — göreve başlarken verilen talimatın çerçevesini belirler. */
+export type TaskRole = 'free' | 'builder' | 'scout'
+
+/** Reviewer ajanının inceleme sonucu. */
+export interface ReviewResult {
+  approve: boolean
+  notes: string
+  changedFiles: string[]
+  /** Dosya sahipliği dışında değiştirilen dosyalar. */
+  violations: string[]
+  at: number
+}
+
 export interface Task {
   id: string
   title: string
@@ -54,6 +70,39 @@ export interface Task {
   /** Oluşturulan worktree'nin yolu ve dalı (başlatıldıysa). */
   worktreePath?: string
   branch?: string
+  /** Ajan rolü (varsayılan: free). */
+  role?: TaskRole
+  /** Bu görevin sahip olduğu dosyalar — başka görev bunlara dokunamaz. */
+  ownedFiles?: string[]
+  /** Coordinator tarafından üretildiyse ait olduğu swarm kimliği. */
+  swarmId?: string
+  /** Son inceleme sonucu. */
+  review?: ReviewResult
+}
+
+// ── Swarm / inceleme IPC sonuçları ──────────────────
+
+export interface SwarmSubtask {
+  title: string
+  description: string
+  files: string[]
+}
+
+export interface SwarmPlanResult {
+  ok: boolean
+  subtasks?: SwarmSubtask[]
+  error?: string
+}
+
+export interface ReviewRunResult {
+  ok: boolean
+  review?: ReviewResult
+  error?: string
+}
+
+export interface MergeResult {
+  ok: boolean
+  error?: string
 }
 
 // ── Dosya ağacı & git ───────────────────────────────
