@@ -3,8 +3,8 @@ import { join } from 'path'
 import os from 'os'
 import type { MetricKey, TaskType } from '../../shared/ipc'
 
-/** Sapma kurallarıyla yönetilen metrikler (budget/adoption hariç — onlar özel). */
-export type RuleMetricKey = Exclude<MetricKey, 'budget' | 'adoption'>
+/** Sapma kurallarıyla yönetilen metrikler (budget/adoption/rework hariç — onlar özel). */
+export type RuleMetricKey = Exclude<MetricKey, 'budget' | 'adoption' | 'rework'>
 
 // Verimlilik katmanının yapılandırması — userData/analytics-config.json.
 // TALIMAT-verimlilik.md §4: eşikler sabit kodlanmaz, buradan değiştirilir.
@@ -72,6 +72,15 @@ export interface AnalyticsConfig {
   rules: Record<RuleMetricKey, RuleConfig>
   /** B2 — bu kadar gün hiç kullanım yoksa nazik hatırlatma (0 = kapalı). */
   adoptionReminderDays: number
+  /** A4 — pişmanlık takibi: merge sonrası revert/yeniden yazım izleme. */
+  regret: {
+    /** Merge sonrası izlenen pencere (gün). 0 = kapalı. */
+    windowDays: number
+    /** AI eklemelerinin bu oranı sonradan değiştiyse işaretle. */
+    rewriteRatio: number
+    /** Bu satır sayısının altındaki merge'ler değerlendirilmez. */
+    minInsertions: number
+  }
   /** C2 — kişisel bütçe uyarısı (kişinin kendi koyduğu haftalık limit). */
   budget: {
     /** Haftalık tahmini harcama limiti (USD). null = uyarı kapalı. */
@@ -183,6 +192,7 @@ export function defaultConfig(): AnalyticsConfig {
     evalIntervalMinutes: 60,
     coachingCooldownHours: 24,
     adoptionReminderDays: 7,
+    regret: { windowDays: 7, rewriteRatio: 0.5, minInsertions: 20 },
     budget: { weeklyUsd: null, warnRatio: 0.8 },
     rules: DEFAULT_RULES
   }
@@ -203,6 +213,7 @@ export function loadConfig(userDataDir: string): AnalyticsConfig {
       identity: { ...def.identity, ...raw.identity },
       collector: { ...def.collector, ...raw.collector },
       budget: { ...def.budget, ...raw.budget },
+      regret: { ...def.regret, ...raw.regret },
       rules: Object.fromEntries(
         (Object.keys(def.rules) as RuleMetricKey[]).map((k) => [
           k,

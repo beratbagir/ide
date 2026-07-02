@@ -15,6 +15,7 @@ import { configFile, ensureConfigFile, loadConfig, type AnalyticsConfig } from '
 import { AnalyticsDb, type DailyCounter, type TaskCounter } from './db'
 import { buildDashboard, dayString } from './metrics'
 import { OtlpCollector, type LogEvent, type MetricPoint } from './otlp'
+import { RegretScanner } from './regret'
 import { SessionScanner } from './sessions'
 
 // Verimlilik katmanının orkestratörü: gömülü OTLP alıcısı + oturum JSONL
@@ -28,6 +29,7 @@ export class AnalyticsService {
   private collector: OtlpCollector
   private scanner: SessionScanner
   private coach: Coach
+  private regret: RegretScanner
   private userDataDir: string
   private timers: ReturnType<typeof setInterval>[] = []
   private lastScanAt = 0
@@ -41,6 +43,7 @@ export class AnalyticsService {
     this.db = new AnalyticsDb(join(userDataDir, 'analytics.db'))
     this.scanner = new SessionScanner(this.db, () => this.config.identity)
     this.coach = new Coach(this.db, () => this.config, this.scanner)
+    this.regret = new RegretScanner(this.db, () => this.config)
     this.collector = new OtlpCollector(
       (p) => this.onMetric(p),
       (e) => this.onLog(e),
@@ -94,6 +97,10 @@ export class AnalyticsService {
     } catch (e) {
       console.error('[analytics] koçluk değerlendirmesi başarısız:', e)
     }
+    // A4 — pişmanlık taraması (async, en-iyi-çaba).
+    this.regret.scan().catch((e) => {
+      console.error('[analytics] pişmanlık taraması başarısız:', e)
+    })
   }
 
   // ── pty ortamı (Kaynak A'nın musluğu) ──────────────

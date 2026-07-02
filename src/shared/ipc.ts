@@ -328,6 +328,7 @@ export type MetricKey =
   | 'cache_noread' // cache yazıp hiç okumayan oturum payı
   | 'budget' // kişisel haftalık bütçe eşiği (C2 — kişinin KENDİ koyduğu limit)
   | 'adoption' // uzun süredir kullanmama — nazik hatırlatma (B2)
+  | 'rework' // birleşen AI kodu kısa sürede geri alındı/yeniden yazıldı (A4)
 
 /** Görev yaşam döngüsü olayı — Kaynak C (uygulamanın kendi verisi). */
 export interface AnalyticsTaskEvent {
