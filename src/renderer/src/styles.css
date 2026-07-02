@@ -2048,3 +2048,16 @@ body {
   white-space: pre-wrap;
   user-select: text;
 }
+
+/* ── Prompt kütüphanesi (B1) ───────────────────────── */
+
+.sidebar-prompts {
+  flex-shrink: 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.prompt-seed {
+  margin-top: 6px;
+  font-size: 11.5px;
+}

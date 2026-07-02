@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FsEntry, GitInfo, WorktreeInfo } from '../../../shared/ipc'
+import type { FsEntry, GitInfo, PromptTemplate, WorktreeInfo } from '../../../shared/ipc'
 
 export interface SidebarWorkspaceItem {
   id: string
@@ -28,6 +28,8 @@ interface Props {
   onOpenPane: (dir: string) => void
   /** Dosyayı editörde açar. */
   onOpenFile: (path: string) => void
+  /** Şablon içeriğini aktif panele yazar (B1). */
+  onUsePrompt: (path: string) => void
 }
 
 function basename(dir: string): string {
@@ -41,12 +43,38 @@ export function Sidebar({
   onSelectProject,
   onSelectWorkspace,
   onOpenPane,
-  onOpenFile
+  onOpenFile,
+  onUsePrompt
 }: Props): JSX.Element {
   const [children, setChildren] = useState<Map<string, FsEntry[]>>(new Map())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [git, setGit] = useState<GitInfo>({ isRepo: false })
   const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([])
+  const [prompts, setPrompts] = useState<PromptTemplate[]>([])
+
+  const refreshPrompts = useCallback(async () => {
+    setPrompts(projectDir ? await window.api.promptsList(projectDir) : [])
+  }, [projectDir])
+
+  useEffect(() => {
+    void refreshPrompts()
+  }, [refreshPrompts])
+
+  /** Yeni boş şablon oluşturup editörde açar. */
+  const newPrompt = async (): Promise<void> => {
+    const name = `sablon-${prompts.length + 1}`
+    const path = `${projectDir}/.workspace/prompts/${name}.md`
+    const res = await window.api.fsWrite(
+      path,
+      'Buraya ekip şablonunu yaz.\n\nİlke: sabit içerik başta, görev-özel boşluklar sonda (cache dostu).\n'
+    )
+    if (!res.ok) {
+      window.alert(`Şablon oluşturulamadı:\n${res.error}`)
+      return
+    }
+    await refreshPrompts()
+    onOpenFile(path)
+  }
 
   const loadDir = useCallback(async (dir: string) => {
     const entries = await window.api.fsList(dir)
@@ -164,6 +192,54 @@ export function Sidebar({
           </button>
         </header>
         <div className="tree">{projectDir && renderTree(projectDir, 0)}</div>
+      </div>
+
+      <div className="sidebar-section sidebar-prompts">
+        <header className="sidebar-header">
+          <span title=".workspace/prompts/ — git'e commit edilir, ekiple paylaşılır">
+            Prompt kütüphanesi
+          </span>
+          <span className="pane-actions">
+            <button className="icon-btn" title="Yeni şablon" onClick={() => void newPrompt()}>
+              ＋
+            </button>
+            <button className="icon-btn" title="Listeyi yenile" onClick={() => void refreshPrompts()}>
+              ⟳
+            </button>
+          </span>
+        </header>
+        {prompts.length === 0 ? (
+          <div className="git-empty">
+            Şablon yok.{' '}
+            <button
+              className="btn prompt-seed"
+              title="Küratörlü başlangıç şablonlarını (.workspace/prompts/) oluştur"
+              onClick={() =>
+                void window.api.promptsSeed(projectDir).then(setPrompts)
+              }
+            >
+              ✦ Örnekleri ekle
+            </button>
+          </div>
+        ) : (
+          prompts.map((p) => (
+            <div key={p.path} className="git-wt" title={p.path}>
+              <span className="git-wt-name">{p.name}</span>
+              <span className="pane-actions">
+                <button
+                  className="icon-btn"
+                  title="Şablonu aktif panele yaz"
+                  onClick={() => onUsePrompt(p.path)}
+                >
+                  ▶
+                </button>
+                <button className="icon-btn" title="Editörde düzenle" onClick={() => onOpenFile(p.path)}>
+                  ✎
+                </button>
+              </span>
+            </div>
+          ))
+        )}
       </div>
 
       <div className="sidebar-section sidebar-git">

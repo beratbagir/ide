@@ -8,6 +8,7 @@ import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
 import { policyView } from './qualitygate'
+import { listPrompts, seedPrompts } from './prompts'
 import {
   IPC,
   type AnalyticsTaskEvent,
@@ -166,6 +167,7 @@ app.whenReady().then(() => {
     IPC.FS_WRITE,
     async (_e, { path, content }: { path: string; content: string }): Promise<FileWriteResult> => {
       try {
+        await fs.mkdir(join(path, '..'), { recursive: true })
         await fs.writeFile(path, content, 'utf8')
         return { ok: true }
       } catch (e) {
@@ -197,6 +199,8 @@ app.whenReady().then(() => {
   )
 
   ipcMain.handle(IPC.POLICY_GET, (_e, projectDir: string) => policyView(projectDir))
+  ipcMain.handle(IPC.PROMPTS_LIST, (_e, projectDir: string) => listPrompts(projectDir))
+  ipcMain.handle(IPC.PROMPTS_SEED, (_e, projectDir: string) => seedPrompts(projectDir))
 
   ipcMain.handle(IPC.ANALYTICS_DASHBOARD, () => analytics?.dashboard())
   ipcMain.handle(IPC.ANALYTICS_CARDS, () => analytics?.cards() ?? [])
