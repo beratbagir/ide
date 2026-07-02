@@ -110,7 +110,8 @@ flowchart TD
 | Derleme/geliştirme | **electron-vite** | main/preload/renderer'ı tek araçla derler; HMR ile hızlı geliştirme. |
 | Ajan | **Resmi Claude Code** | Kullanıcının Max girişi ile. |
 | İzolasyon | **git worktree** | Ajan başına ayrı çalışma kopyası. |
-| Yerel durum | **SQLite** *(Aşama 2'de)* | Görevler, pano durumu, oturum geçmişi. `better-sqlite3` de native modül olduğundan kanban gelene kadar eklenmez; gerekirse önce JSON dosyasıyla başlanır. |
+| Yerel durum | JSON (`tasks.json`) + **SQLite** (`node-sqlite3-wasm`, Aşama 7) | Görevler/pano JSON'da; verimlilik metrikleri ve taban çizgileri SQLite'ta. WASM tabanlı SQLite native derleme **gerektirmez** — "npm install → derleme adımı yok" ilkesi korunur. |
+| Telemetri | **Claude Code OpenTelemetry** → gömülü OTLP/HTTP alıcısı *(Aşama 7)* | Ajan panellerine env ile açılır; uygulama kendi 127.0.0.1 alıcısında toplar, istenirse şirket collector'ına aynen iletir. |
 | Paylaşılan bağlam | Proje içi dosyalar (örn. `.workspace/`) | Kararların kalıcılığı; git'e commit edilebilir. |
 
 ---
@@ -209,6 +210,33 @@ Ctrl+Shift+T yeni panel, Ctrl+Shift+W panel kapat, Ctrl+1–4 görünüm;
 paketleme — `npm run dist` ile NSIS kurulum sihirbazlı .exe. Warp tarzı
 komut blokları kapsam dışı bırakıldı — ihtiyaç doğarsa eklenir.)*
 
+### Aşama 7 — Verimlilik metrikleri + koçluk katmanı ✅
+Token'ların ne kadar **etkin** kullanıldığını ölçen ve sapma tespitinde
+geliştiriciye özel koçluk kartı gösteren katman (bkz. `TALIMAT-verimlilik.md`).
+*(Teslim edildi: üç veri kaynağı — **A)** Claude Code OpenTelemetry: ajan
+panellerinin ortamına telemetri env'leri basılır (`CLAUDE_CODE_ENABLE_TELEMETRY=1`,
+OTLP http/json, kümülatif temporality, session-id kapalı, prompt içerik logu
+KAPALI) ve `user.id` / `team.id` / `workspace.project` / `workspace.task_id`
+resource attribute'ları eklenir; uygulama 127.0.0.1'de **gömülü bir OTLP
+alıcısı** çalıştırır (8 metrik + olay logları, kümülatif→delta çevrimi),
+istenirse gövdeleri şirket collector'ına aynen iletir. **B)** Oturum JSONL
+dosyalarından cache TTL kırılımı (5 dk / 1 sa) ve "cache yazıp okumama"
+tespiti — artımlı, bayt-ofsetli tarama. **C)** Uygulamanın kendi görev verisi:
+başlat/iptal/merge/terk olayları `workspace.task_id` ile telemetriye eşlenir —
+"görev başına token" ve "birleşen iş başına maliyet" git sağlayıcısından
+bağımsız hesaplanır. Depolama: `userData/analytics.db` (SQLite, WASM);
+ham olay değil, gün/kişi/görev-tipi/model bazında toplulaştırılmış satırlar.
+Metrikler: cache isabet, kabul, boşa iş, model doğru-boyutlama, bağlam
+şişkinliği, oturum derinliği, iptal, terk, cache-yazıp-okumama — hepsi oran,
+görev tipine göre normalize. Eşikler `userData/analytics-config.json`'dan
+değiştirilebilir; taban = kişinin 4 haftalık kayan penceresi + ekip medyanı,
+mutlak token hedefi yok. İki yüzey: **📈 Verimlilik** sekmesi (Ctrl+5,
+yönetici — toplu kartlar/trendler/görev-tipi tablosu/"ortak düzeltme" vurgusu,
+kişi sıralaması bilinçli olarak YOK) ve **koçluk kartı** (sağ altta yüzen,
+yalnızca ilgili geliştiriciye; işaretli metrik + taban/medyan kıyası + tek
+cümle teşhis + 2–3 somut ipucu, kapatılınca 24 sa cooldown). Görev formuna
+tip alanı eklendi (özellik/hata/refactor/rutin).)*
+
 ---
 
 ## 8. Proje yapısı
@@ -222,10 +250,18 @@ agent-workspace/
 └── src/
     ├── main/              # ana süreç: pencere, IPC, PtyManager
     │   ├── index.ts
-    │   ├── ptyManager.ts
+    │   ├── ptyManager.ts  # pty havuzu + telemetri env enjeksiyonu
     │   ├── git.ts         # gitInfo, worktree ekle/listele/kaldır
     │   ├── agents.ts      # headless claude -p: coordinator, reviewer, merge
-    │   └── store.ts       # görevlerin JSON kalıcılığı (userData/tasks.json)
+    │   ├── store.ts       # görevlerin JSON kalıcılığı (userData/tasks.json)
+    │   └── analytics/     # verimlilik katmanı (Aşama 7)
+    │       ├── index.ts   # AnalyticsService: kaynak A/B/C orkestrasyonu
+    │       ├── config.ts  # eşikler/kimlik (userData/analytics-config.json)
+    │       ├── db.ts      # SQLite (WASM) — günlük/görev toplulaştırma
+    │       ├── otlp.ts    # gömülü OTLP http/json alıcısı + delta çevrimi
+    │       ├── sessions.ts # oturum JSONL: cache TTL kırılımı (Kaynak B)
+    │       ├── metrics.ts # oran metrikleri, trendler, yönetici panosu
+    │       └── coach.ts   # taban çizgisi + sapma kuralları + koçluk kartı
     ├── preload/           # güvenli IPC köprüsü (contextBridge)
     │   └── index.ts
     ├── shared/            # IPC kanal adları ve ortak tipler
@@ -236,10 +272,12 @@ agent-workspace/
             ├── App.tsx            # ızgara + pano sekmeleri + üst çubuk
             └── components/
                 ├── TerminalPane.tsx
-                ├── Board.tsx      # kanban panosu
+                ├── Board.tsx      # kanban panosu (+ görev tipi alanı)
                 ├── SwarmView.tsx  # swarm düğüm haritası + komut çubuğu
                 ├── EditorPanel.tsx # CodeMirror editör + HEAD↔worktree diff
-                └── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
+                ├── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
+                ├── AnalyticsDashboard.tsx # 📈 Verimlilik (yönetici, toplu)
+                └── CoachingCard.tsx       # kişisel koçluk kartları (yüzen)
 ```
 
 ---
@@ -269,6 +307,6 @@ sonraki açılışlarda oturum hatırlanır.
 
 ---
 
-*Tüm aşamalar (0–6) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
+*Tüm aşamalar (0–7) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
 gelen geri bildirimler, Warp tarzı komut blokları, ölçekleme öncesi Anthropic
 teyidi (bkz. §3 ve §10).*

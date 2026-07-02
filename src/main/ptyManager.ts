@@ -13,6 +13,8 @@ const defaultShell =
 export class PtyManager {
   private ptys = new Map<string, IPty>()
   private win: BrowserWindow | null = null
+  /** Panel ortamına eklenecek telemetri env'i üreten sağlayıcı (analytics). */
+  private envProvider: ((opts: PtyCreateOptions) => Record<string, string>) | null = null
 
   attachWindow(win: BrowserWindow): void {
     this.win = win
@@ -21,15 +23,29 @@ export class PtyManager {
     })
   }
 
-  create({ id, cwd, cols, rows }: PtyCreateOptions): void {
+  setEnvProvider(provider: (opts: PtyCreateOptions) => Record<string, string>): void {
+    this.envProvider = provider
+  }
+
+  create(opts: PtyCreateOptions): void {
+    const { id, cwd, cols, rows } = opts
     if (this.ptys.has(id)) return
+
+    // Telemetri env'leri panelin kabuğuna basılır — panelde başlayan her
+    // Claude Code ajanı bunları miras alır (bkz. src/main/analytics/).
+    let extraEnv: Record<string, string> = {}
+    try {
+      extraEnv = this.envProvider?.(opts) ?? {}
+    } catch {
+      /* telemetri hazır değilse panel yine açılır */
+    }
 
     const pty = spawn(defaultShell, [], {
       name: 'xterm-256color',
       cols,
       rows,
       cwd: cwd || os.homedir(),
-      env: process.env as Record<string, string>
+      env: { ...(process.env as Record<string, string>), ...extraEnv }
     })
 
     pty.onData((data) => {

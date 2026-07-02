@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
+  type AnalyticsInfo,
+  type AnalyticsTaskEvent,
   type AppState,
   type BoardInitResult,
+  type CoachingCardData,
+  type DashboardData,
   type FileReadResult,
   type FileWriteResult,
   type FsEntry,
@@ -94,7 +98,21 @@ const api = {
   gitShow: (dir: string, relPath: string): Promise<string> =>
     ipcRenderer.invoke(IPC.GIT_SHOW, { dir, relPath }),
 
-  wtStatus: (dir: string): Promise<string[]> => ipcRenderer.invoke(IPC.WT_STATUS, dir)
+  wtStatus: (dir: string): Promise<string[]> => ipcRenderer.invoke(IPC.WT_STATUS, dir),
+
+  // ── Verimlilik analitiği ──────────────────────────
+
+  analyticsDashboard: (): Promise<DashboardData> =>
+    ipcRenderer.invoke(IPC.ANALYTICS_DASHBOARD),
+
+  analyticsCards: (): Promise<CoachingCardData[]> => ipcRenderer.invoke(IPC.ANALYTICS_CARDS),
+
+  analyticsDismiss: (id: string): void => ipcRenderer.send(IPC.ANALYTICS_DISMISS, id),
+
+  analyticsTaskEvent: (ev: AnalyticsTaskEvent): void =>
+    ipcRenderer.send(IPC.ANALYTICS_TASK_EVENT, ev),
+
+  analyticsInfo: (): Promise<AnalyticsInfo> => ipcRenderer.invoke(IPC.ANALYTICS_INFO)
 }
 
 export type Api = typeof api

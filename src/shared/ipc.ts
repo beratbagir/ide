@@ -24,7 +24,12 @@ export const IPC = {
   FS_READ: 'fs:read',
   FS_WRITE: 'fs:write',
   GIT_SHOW: 'git:show',
-  WT_STATUS: 'git:wtStatus'
+  WT_STATUS: 'git:wtStatus',
+  ANALYTICS_DASHBOARD: 'analytics:dashboard',
+  ANALYTICS_CARDS: 'analytics:cards',
+  ANALYTICS_DISMISS: 'analytics:dismissCard',
+  ANALYTICS_TASK_EVENT: 'analytics:taskEvent',
+  ANALYTICS_INFO: 'analytics:info'
 } as const
 
 export interface PtyCreateOptions {
@@ -32,6 +37,18 @@ export interface PtyCreateOptions {
   cwd?: string
   cols: number
   rows: number
+  /** Telemetri kaynak nitelikleri — panelde koşacak ajanın OTel etiketleri. */
+  telemetry?: PtyTelemetry
+}
+
+/** pty ortamına basılacak telemetri bağlamı (bkz. analytics/). */
+export interface PtyTelemetry {
+  /** Panel bir göreve bağlıysa görev kimliği → workspace.task_id. */
+  taskId?: string
+  /** Görev tipi (normalizasyon için). */
+  taskType?: TaskType
+  /** Proje adı → workspace.project. */
+  project?: string
 }
 
 export interface PtyDataPayload {
@@ -50,6 +67,12 @@ export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'done'
 
 /** Ajan rolü — göreve başlarken verilen talimatın çerçevesini belirler. */
 export type TaskRole = 'free' | 'builder' | 'scout'
+
+/**
+ * Görev tipi — verimlilik metrikleri bu tipe göre normalize edilir
+ * (elma-armut kıyası olmasın diye; bkz. TALIMAT-verimlilik.md §2).
+ */
+export type TaskType = 'feature' | 'bugfix' | 'refactor' | 'chore'
 
 /** Reviewer ajanının inceleme sonucu. */
 export interface ReviewResult {
@@ -78,6 +101,8 @@ export interface Task {
   branch?: string
   /** Ajan rolü (varsayılan: free). */
   role?: TaskRole
+  /** Görev tipi — metrik normalizasyonu için (varsayılan: feature). */
+  taskType?: TaskType
   /** Bu görevin sahip olduğu dosyalar — başka görev bunlara dokunamaz. */
   ownedFiles?: string[]
   /** Coordinator tarafından üretildiyse ait olduğu swarm kimliği. */
@@ -182,6 +207,119 @@ export interface FileReadResult {
 export interface FileWriteResult {
   ok: boolean
   error?: string
+}
+
+// ── Verimlilik analitiği ────────────────────────────
+
+/** İzlenen verimlilik metriklerinin anahtarları. */
+export type MetricKey =
+  | 'cache_hit' // cacheRead / (input + cacheRead)
+  | 'accept_rate' // accept / (accept + reject)
+  | 'retry_rate' // (api_error + reject) / istek
+  | 'expensive_share' // basit görev tiplerinde pahalı model maliyet payı
+  | 'context_bloat' // istek başına ortalama girdi token'ı
+  | 'session_depth' // görev başına istek sayısı
+  | 'cancel_rate' // yarıda kesilen görev payı
+  | 'abandoned_share' // merge olmadan terk edilen görev payı
+  | 'cache_noread' // cache yazıp hiç okumayan oturum payı
+
+/** Görev yaşam döngüsü olayı — Kaynak C (uygulamanın kendi verisi). */
+export interface AnalyticsTaskEvent {
+  taskId: string
+  event: 'start' | 'cancel' | 'merge' | 'abandon'
+  taskType?: TaskType
+  project?: string
+}
+
+/** Bir günlük trend noktası. */
+export interface TrendPoint {
+  day: string // YYYY-MM-DD
+  value: number
+}
+
+/** Yönetici panosundaki tek metrik kartı. */
+export interface MetricCardData {
+  key: string
+  label: string
+  /** Oran metriklerinde 0–1, sayaçlarda ham değer. */
+  value: number | null
+  unit: 'ratio' | 'usd' | 'tokens' | 'count'
+  /** Son 4 haftalık günlük trend (boş olabilir). */
+  trend: TrendPoint[]
+  /** true → değerin yüksek olması iyidir. */
+  higherIsBetter: boolean
+  /** Önceki döneme (taban penceresine) göre değişim, oransal (-1..∞). */
+  delta: number | null
+}
+
+/** Görev tipine göre normalize kırılım satırı (tablo görünümü). */
+export interface TaskTypeRow {
+  taskType: string
+  tasks: number
+  merged: number
+  abandoned: number
+  tokens: number
+  costUsd: number
+  /** Görev başına ortalama istek (oturum derinliği). */
+  avgRequests: number | null
+}
+
+/** Yönetici panosu verisi — toplu/ekip görünümü, kişi sıralaması YOK. */
+export interface DashboardData {
+  ok: boolean
+  error?: string
+  cards: MetricCardData[]
+  totals: {
+    inputTokens: number
+    outputTokens: number
+    cacheRead: number
+    cacheCreation: number
+    costUsd: number
+    requests: number
+    sessions: number
+    activeHours: number
+    mergedTasks: number
+    abandonedTasks: number
+    abandonedTokens: number
+    costPerMerged: number | null
+  }
+  byTaskType: TaskTypeRow[]
+  /** "Ortak bir düzeltme nerede işe yarar" vurgusu (sistemik öneri). */
+  opportunity: { metric: string; message: string } | null
+  collector: {
+    running: boolean
+    port: number
+    endpoint: string
+    metricPoints: number
+    logEvents: number
+    lastIngestAt: number | null
+  }
+  configPath: string
+}
+
+/** Geliştiriciye özel koçluk kartı — yalnızca ilgili kişiye gösterilir. */
+export interface CoachingCardData {
+  id: string
+  metric: MetricKey
+  title: string
+  /** Tek cümle teşhis. */
+  diagnosis: string
+  /** 2–3 somut ipucu. */
+  tips: string[]
+  /** İşaretlenen değer / kişisel taban / ekip medyanı (oran ya da ham). */
+  value: number
+  baseline: number | null
+  teamMedian: number | null
+  unit: 'ratio' | 'tokens' | 'count'
+  createdAt: number
+}
+
+/** Analitik katmanının kimlik/durum bilgisi (durum çubuğu vs. için). */
+export interface AnalyticsInfo {
+  enabled: boolean
+  userId: string
+  teamId: string
+  configPath: string
 }
 
 // ── Dosya ağacı & git ───────────────────────────────

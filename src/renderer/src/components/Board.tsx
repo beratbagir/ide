@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Task, TaskRole, TaskStatus } from '../../../shared/ipc'
+import type { Task, TaskRole, TaskStatus, TaskType } from '../../../shared/ipc'
 
 interface Props {
   tasks: Task[]
@@ -29,6 +29,13 @@ const ROLE_LABEL: Record<TaskRole, string> = {
   scout: 'Scout'
 }
 
+export const TASK_TYPE_LABEL: Record<TaskType, string> = {
+  feature: 'Özellik',
+  bugfix: 'Hata düzeltme',
+  refactor: 'Refactor',
+  chore: 'Rutin iş'
+}
+
 /** Yolun son parçası (klasör adı). */
 function basename(dir: string): string {
   return dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir
@@ -54,6 +61,7 @@ export function Board({
   const [description, setDescription] = useState('')
   const [projectDir, setProjectDir] = useState('')
   const [role, setRole] = useState<TaskRole>('free')
+  const [taskType, setTaskType] = useState<TaskType>('feature')
   const [useWorktree, setUseWorktree] = useState(true)
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null)
 
@@ -67,6 +75,7 @@ export function Board({
       description: description.trim(),
       projectDir: projectDir || defaultDir,
       role,
+      taskType,
       useWorktree,
       status: 'backlog',
       createdAt: now,
@@ -76,6 +85,7 @@ export function Board({
     setDescription('')
     setProjectDir('')
     setRole('free')
+    setTaskType('feature')
     setShowForm(false)
   }
 
@@ -144,6 +154,18 @@ export function Board({
                       <option value="builder">Rol: Builder (kod yazar)</option>
                       <option value="scout">Rol: Scout (salt-okunur keşif)</option>
                     </select>
+                    <select
+                      className="task-form-select"
+                      value={taskType}
+                      onChange={(e) => setTaskType(e.target.value as TaskType)}
+                      title="Görev tipi — verimlilik metrikleri bu tipe göre normalize edilir"
+                    >
+                      {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((t) => (
+                        <option key={t} value={t}>
+                          Tip: {TASK_TYPE_LABEL[t]}
+                        </option>
+                      ))}
+                    </select>
                     <label
                       className="task-form-check"
                       title="Görev, izole bir git worktree'de (task/<dal>) çalışır — ajanlar birbirinin dosyasına dokunamaz"
@@ -200,6 +222,11 @@ export function Board({
                     <div className="card-chips">
                       {task.role && task.role !== 'free' && (
                         <span className={`chip chip-role-${task.role}`}>{ROLE_LABEL[task.role]}</span>
+                      )}
+                      {task.taskType && (
+                        <span className="chip" title="Görev tipi">
+                          {TASK_TYPE_LABEL[task.taskType]}
+                        </span>
                       )}
                       {task.ownedFiles && task.ownedFiles.length > 0 && (
                         <span className="chip" title={task.ownedFiles.join('\n')}>

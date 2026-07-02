@@ -5,7 +5,9 @@ import { Sidebar } from './components/Sidebar'
 import { SwarmView } from './components/SwarmView'
 import { EditorPanel, type EditorRequest } from './components/EditorPanel'
 import { EditableLabel } from './components/EditableLabel'
-import type { Swarm, Task, TaskStatus } from '../../shared/ipc'
+import { AnalyticsDashboard } from './components/AnalyticsDashboard'
+import { CoachingCards } from './components/CoachingCard'
+import type { Swarm, Task, TaskStatus, TaskType } from '../../shared/ipc'
 
 /** Proje = bir klasör. Her proje birden çok çalışma alanı barındırır. */
 interface Project {
@@ -29,9 +31,12 @@ interface Pane {
   title: string
   /** Panel açıldığında kabukta otomatik çalıştırılacak komut. */
   autoCmd?: string
+  /** Panel bir göreve bağlıysa — telemetri etiketi (workspace.task_id). */
+  taskId?: string
+  taskType?: TaskType
 }
 
-type View = 'terminals' | 'board' | 'swarm' | 'editor'
+type View = 'terminals' | 'board' | 'swarm' | 'editor' | 'analytics'
 
 const MAX_PANES = 6 // çalışma alanı başına
 const THEMES = [
@@ -274,11 +279,14 @@ export default function App(): JSX.Element {
     })
     // Panele bağlı "Devam"daki görev varsa incelemeye taşı.
     setTasks((prev) =>
-      prev.map((t) =>
-        t.paneId === id && t.status === 'in_progress'
-          ? { ...t, status: 'review', paneId: undefined, updatedAt: Date.now() }
-          : t
-      )
+      prev.map((t) => {
+        if (t.paneId === id && t.status === 'in_progress') {
+          // Çalışan ajan yarıda kesildi — iptal oranı sinyali (Kaynak C).
+          window.api.analyticsTaskEvent({ taskId: t.id, event: 'cancel' })
+          return { ...t, status: 'review', paneId: undefined, updatedAt: Date.now() }
+        }
+        return t
+      })
     )
   }, [])
 
@@ -433,14 +441,28 @@ export default function App(): JSX.Element {
   }, [])
 
   const deleteTask = useCallback((id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id))
+    setTasks((prev) => {
+      const t = prev.find((x) => x.id === id)
+      // Başlatılmış ama birleşmemiş görev siliniyorsa: terk edildi (Kaynak C).
+      if (t && t.status !== 'done' && (t.branch || t.worktreePath || t.paneId)) {
+        window.api.analyticsTaskEvent({ taskId: t.id, event: 'abandon' })
+      }
+      return prev.filter((x) => x.id !== id)
+    })
   }, [])
 
   const moveTask = useCallback((id: string, status: TaskStatus) => {
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === id && t.status !== status ? { ...t, status, updatedAt: Date.now() } : t
-      )
+      prev.map((t) => {
+        if (t.id === id && t.status !== status) {
+          // Elle "Bitti"ye taşınan başlamış görev tamamlanma sayılır.
+          if (status === 'done' && (t.branch || t.worktreePath || t.paneId)) {
+            window.api.analyticsTaskEvent({ taskId: t.id, event: 'merge' })
+          }
+          return { ...t, status, updatedAt: Date.now() }
+        }
+        return t
+      })
     )
   }, [])
 
@@ -472,10 +494,19 @@ export default function App(): JSX.Element {
       wsId,
       cwd,
       title: task.title,
-      autoCmd: buildClaudeCommand(task)
+      autoCmd: buildClaudeCommand(task),
+      taskId: task.id,
+      taskType: task.taskType
     }
     setPanes((prev) => [...prev, pane])
     setFocusedId(pane.id)
+    // Kaynak C: görev başladı — telemetri görev tipiyle eşleştirilir.
+    window.api.analyticsTaskEvent({
+      taskId: task.id,
+      event: 'start',
+      taskType: task.taskType,
+      project: basename(task.projectDir)
+    })
     setTasks((prev) =>
       prev.map((t) =>
         t.id === task.id
@@ -537,6 +568,7 @@ export default function App(): JSX.Element {
             projectDir: dir,
             status: 'backlog' as TaskStatus,
             role: 'builder' as const,
+            taskType: 'feature' as const,
             ownedFiles: st.files,
             useWorktree: true,
             swarmId,
@@ -579,7 +611,19 @@ export default function App(): JSX.Element {
       )
     )
       return
-    setTasks((prev) => prev.filter((t) => t.swarmId !== activeSwarm.id))
+    setTasks((prev) => {
+      // Başlamış ama birleşmemiş swarm görevleri terk sayılır (Kaynak C).
+      for (const t of prev) {
+        if (
+          t.swarmId === activeSwarm.id &&
+          t.status !== 'done' &&
+          (t.branch || t.worktreePath || t.paneId)
+        ) {
+          window.api.analyticsTaskEvent({ taskId: t.id, event: 'abandon' })
+        }
+      }
+      return prev.filter((t) => t.swarmId !== activeSwarm.id)
+    })
     setSwarms((prev) => prev.filter((s) => s.id !== activeSwarm.id))
   }, [activeSwarm])
 
@@ -674,6 +718,8 @@ export default function App(): JSX.Element {
       setTasks((prev) =>
         prev.map((t) => (t.id === task.id ? { ...t, status: 'done', updatedAt: Date.now() } : t))
       )
+      // Kaynak C: görev birleşti — "birleşen PR başına maliyet" paydası.
+      window.api.analyticsTaskEvent({ taskId: task.id, event: 'merge' })
       // Birleşen dalın worktree'si artık gereksiz — sessizce kaldırmayı dene.
       const info = await window.api.gitInfo(task.projectDir)
       if (info.isRepo && info.root && task.worktreePath) {
@@ -700,7 +746,8 @@ export default function App(): JSX.Element {
           Digit1: 'terminals',
           Digit2: 'board',
           Digit3: 'swarm',
-          Digit4: 'editor'
+          Digit4: 'editor',
+          Digit5: 'analytics'
         }
         const v = views[e.code]
         if (v) {
@@ -752,6 +799,13 @@ export default function App(): JSX.Element {
             onClick={() => setView('editor')}
           >
             Editör
+          </button>
+          <button
+            className={`tab${view === 'analytics' ? ' tab-active' : ''}`}
+            title="Ctrl+5"
+            onClick={() => setView('analytics')}
+          >
+            📈 Verimlilik
           </button>
         </nav>
 
@@ -894,6 +948,11 @@ export default function App(): JSX.Element {
               cwd={pane.cwd}
               title={pane.title}
               autoCmd={pane.autoCmd}
+              telemetry={{
+                taskId: pane.taskId,
+                taskType: pane.taskType,
+                project: basename(pane.cwd)
+              }}
               theme={theme}
               hidden={pane.wsId !== activeWsId}
               focused={pane.id === focusedId}
@@ -947,7 +1006,13 @@ export default function App(): JSX.Element {
 
         {/* Editör: sekme değişince unmount edilmez — açık dosyalar korunur. */}
         <EditorPanel request={editorRequest} visible={view === 'editor'} />
+
+        {/* Verimlilik panosu (yönetici görünümü — toplu, kişi sıralaması yok). */}
+        <AnalyticsDashboard visible={view === 'analytics'} onOpenConfig={openFile} />
       </div>
+
+      {/* Kişisel koçluk kartları — yalnızca bu makinenin kullanıcısına. */}
+      <CoachingCards />
     </div>
   )
 }

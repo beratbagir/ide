@@ -3,11 +3,13 @@ import { promises as fs, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import os from 'os'
 import { PtyManager } from './ptyManager'
+import { AnalyticsService } from './analytics'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
 import {
   IPC,
+  type AnalyticsTaskEvent,
   type AppState,
   type FileReadResult,
   type FileWriteResult,
@@ -18,6 +20,7 @@ import {
 const MAX_EDIT_SIZE = 1.5 * 1024 * 1024 // editörde açılabilecek en büyük dosya
 
 const manager = new PtyManager()
+let analytics: AnalyticsService | null = null
 
 function boundsFile(): string {
   return join(app.getPath('userData'), 'window.json')
@@ -76,6 +79,11 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Verimlilik katmanı: gömülü OTLP alıcısı + metrik deposu + koçluk.
+  analytics = new AnalyticsService(app.getPath('userData'))
+  void analytics.start()
+  manager.setEnvProvider((opts) => analytics?.telemetryEnv(opts.telemetry) ?? {})
+
   ipcMain.handle(IPC.PTY_CREATE, (_e, opts: PtyCreateOptions) => manager.create(opts))
   ipcMain.on(IPC.PTY_WRITE, (_e, { id, data }: { id: string; data: string }) =>
     manager.write(id, data)
@@ -187,6 +195,14 @@ app.whenReady().then(() => {
       mergeTaskBranch(projectDir, branch)
   )
 
+  ipcMain.handle(IPC.ANALYTICS_DASHBOARD, () => analytics?.dashboard())
+  ipcMain.handle(IPC.ANALYTICS_CARDS, () => analytics?.cards() ?? [])
+  ipcMain.on(IPC.ANALYTICS_DISMISS, (_e, id: string) => analytics?.dismissCard(id))
+  ipcMain.on(IPC.ANALYTICS_TASK_EVENT, (_e, ev: AnalyticsTaskEvent) =>
+    analytics?.handleTaskEvent(ev)
+  )
+  ipcMain.handle(IPC.ANALYTICS_INFO, () => analytics?.info())
+
   createWindow()
 
   app.on('activate', () => {
@@ -201,4 +217,6 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   manager.killAll()
+  analytics?.shutdown()
+  analytics = null
 })

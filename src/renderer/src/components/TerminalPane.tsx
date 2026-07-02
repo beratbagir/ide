@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { EditableLabel } from './EditableLabel'
+import type { PtyTelemetry } from '../../../shared/ipc'
 
 interface Props {
   id: string
@@ -9,6 +10,8 @@ interface Props {
   title: string
   /** Kabuk açıldıktan sonra otomatik çalıştırılacak komut (örn. bir görevin claude komutu). */
   autoCmd?: string
+  /** Panelde koşacak ajanın telemetri etiketleri (görev/proje). */
+  telemetry?: PtyTelemetry
   /** Uygulama teması — terminal renkleri buna uyar. */
   theme: string
   /** Panel başka çalışma alanındayken gizlenir ama pty yaşamaya devam eder. */
@@ -94,6 +97,7 @@ export function TerminalPane({
   cwd,
   title,
   autoCmd,
+  telemetry,
   theme,
   hidden,
   focused,
@@ -104,6 +108,9 @@ export function TerminalPane({
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const themeRef = useRef(theme)
+  // Telemetri yalnızca pty oluşturulurken kullanılır — sonraki render'larda
+  // referans değişse de effect yeniden koşmasın.
+  const telemetryRef = useRef(telemetry)
 
   // Tema değişince açık terminale canlı uygula.
   useEffect(() => {
@@ -131,12 +138,20 @@ export function TerminalPane({
 
     // pty'yi mevcut boyutla başlat, ardından veri akışını bağla.
     let autoCmdTimer: ReturnType<typeof setTimeout> | undefined
-    void window.api.ptyCreate({ id, cwd, cols: term.cols, rows: term.rows }).then(() => {
-      // Otomatik komut: kabuğun açılması için kısa bir pay bırak.
-      if (autoCmd) {
-        autoCmdTimer = setTimeout(() => window.api.ptyWrite(id, autoCmd + '\r'), 600)
-      }
-    })
+    void window.api
+      .ptyCreate({
+        id,
+        cwd,
+        cols: term.cols,
+        rows: term.rows,
+        telemetry: telemetryRef.current
+      })
+      .then(() => {
+        // Otomatik komut: kabuğun açılması için kısa bir pay bırak.
+        if (autoCmd) {
+          autoCmdTimer = setTimeout(() => window.api.ptyWrite(id, autoCmd + '\r'), 600)
+        }
+      })
 
     const dataDisposable = term.onData((data) => window.api.ptyWrite(id, data))
 

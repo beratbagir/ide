@@ -1,0 +1,371 @@
+import { randomUUID } from 'crypto'
+import { join } from 'path'
+import type {
+  AnalyticsInfo,
+  AnalyticsTaskEvent,
+  CoachingCardData,
+  DashboardData,
+  MetricKey,
+  PtyTelemetry
+} from '../../shared/ipc'
+import { Coach } from './coach'
+import { COACHING } from './coach'
+import { configFile, ensureConfigFile, loadConfig, type AnalyticsConfig } from './config'
+import { AnalyticsDb, type DailyCounter, type TaskCounter } from './db'
+import { buildDashboard, dayString } from './metrics'
+import { OtlpCollector, type LogEvent, type MetricPoint } from './otlp'
+import { SessionScanner } from './sessions'
+
+// Verimlilik katmanının orkestratörü: gömülü OTLP alıcısı + oturum JSONL
+// tarayıcısı + görev sonuç eşlemesi (Kaynak A/B/C) → SQLite → metrik/koçluk.
+
+const SESSION_SCAN_MS = 5 * 60_000
+
+export class AnalyticsService {
+  private db: AnalyticsDb
+  private config: AnalyticsConfig
+  private collector: OtlpCollector
+  private scanner: SessionScanner
+  private coach: Coach
+  private userDataDir: string
+  private timers: ReturnType<typeof setInterval>[] = []
+  private lastScanAt = 0
+  /** Görev kimliği → tip eşlemesi (telemetri görev tipini bilmez). */
+  private taskTypes = new Map<string, string>()
+
+  constructor(userDataDir: string) {
+    this.userDataDir = userDataDir
+    this.config = loadConfig(userDataDir)
+    void ensureConfigFile(userDataDir)
+    this.db = new AnalyticsDb(join(userDataDir, 'analytics.db'))
+    this.scanner = new SessionScanner(this.db, () => this.config.identity)
+    this.coach = new Coach(this.db, () => this.config, this.scanner)
+    this.collector = new OtlpCollector(
+      (p) => this.onMetric(p),
+      (e) => this.onLog(e),
+      () => this.config.collector.forwardEndpoint
+    )
+
+    // Görev tiplerini kalıcı kayıttan geri yükle (uygulama yeniden açıldığında).
+    for (const r of this.db.all<{ task_id: string; task_type: string }>(
+      `SELECT task_id, task_type FROM task_rollup WHERE task_type != ''`
+    )) {
+      this.taskTypes.set(r.task_id, r.task_type)
+    }
+  }
+
+  async start(): Promise<void> {
+    if (!this.config.enabled) return
+    try {
+      await this.collector.start(this.config.collector.port)
+    } catch (e) {
+      console.error('[analytics] OTLP alıcısı başlatılamadı:', e)
+    }
+    this.timers.push(
+      setInterval(() => void this.scanSessions(), SESSION_SCAN_MS),
+      setInterval(() => this.safeEvaluate(), this.config.evalIntervalMinutes * 60_000),
+      // Açılıştan kısa süre sonra ilk tarama + değerlendirme.
+      setTimeout(() => {
+        void this.scanSessions().then(() => this.safeEvaluate())
+      }, 15_000) as unknown as ReturnType<typeof setInterval>
+    )
+  }
+
+  shutdown(): void {
+    for (const t of this.timers) clearInterval(t)
+    this.timers = []
+    this.collector.stop()
+    this.db.close()
+  }
+
+  private async scanSessions(): Promise<void> {
+    this.lastScanAt = Date.now()
+    try {
+      await this.scanner.scan()
+    } catch (e) {
+      console.error('[analytics] oturum taraması başarısız:', e)
+    }
+  }
+
+  private safeEvaluate(): void {
+    try {
+      this.coach.evaluate()
+    } catch (e) {
+      console.error('[analytics] koçluk değerlendirmesi başarısız:', e)
+    }
+  }
+
+  // ── pty ortamı (Kaynak A'nın musluğu) ──────────────
+
+  /**
+   * Ajan spawn edilirken pty ortamına basılacak telemetri değişkenleri.
+   * Telemetri varsayılan olarak KAPALIDIR — burada açılır ve gömülü
+   * alıcıya yönlendirilir. OTEL_LOG_USER_PROMPTS bilinçli olarak
+   * AYARLANMAZ: prompt içeriği loglanmaz (gizlilik).
+   */
+  telemetryEnv(t?: PtyTelemetry): Record<string, string> {
+    const stats = this.collector.getStats()
+    if (!this.config.enabled || !stats.running) return {}
+
+    // Resource attribute değeri: virgül/eşittir ayraçlarını temizle.
+    const safe = (v: string): string => v.replace(/[,=\s]+/g, '_').slice(0, 120)
+    const id = this.config.identity
+    const attrs: string[] = [
+      `user.id=${safe(id.userId)}`,
+      `team.id=${safe(id.teamId)}`,
+      `department=${safe(id.department || '-')}`
+    ]
+    if (t?.project) attrs.push(`workspace.project=${safe(t.project)}`)
+    if (t?.taskId) {
+      attrs.push(`workspace.task_id=${safe(t.taskId)}`)
+      if (t.taskType) this.taskTypes.set(t.taskId, t.taskType)
+    }
+    // Aynı kaynak nitelikli iki paralel panel, kümülatif akışları
+    // karıştırmasın diye panel başına ayırt edici nitelik eklenir
+    // (DB'ye yazılmaz — kardinalite etkilenmez).
+    attrs.push(`workspace.pane_id=${safe(randomUUID().slice(0, 8))}`)
+
+    return {
+      CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+      OTEL_METRICS_EXPORTER: 'otlp',
+      OTEL_LOGS_EXPORTER: 'otlp',
+      OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
+      OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${stats.port}`,
+      // Delta metriklerin sessizce düşmesini önler (TALIMAT §1.A).
+      OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: 'cumulative',
+      // 50+ kişide kardinalite patlamasını önler.
+      OTEL_METRICS_INCLUDE_SESSION_ID: 'false',
+      // Yerel alıcı için kısa aralık — pano gecikmesi düşük kalsın.
+      OTEL_METRIC_EXPORT_INTERVAL: '10000',
+      OTEL_LOGS_EXPORT_INTERVAL: '5000',
+      OTEL_RESOURCE_ATTRIBUTES: attrs.join(',')
+    }
+  }
+
+  // ── OTel akışının DB'ye yazılması ──────────────────
+
+  private dims(resource: Record<string, string>, timeMs: number, model = ''): {
+    day: string
+    userId: string
+    teamId: string
+    department: string
+    taskType: string
+    model: string
+    taskId?: string
+  } {
+    const taskId = resource['workspace.task_id']
+    return {
+      day: dayString(new Date(timeMs)),
+      userId: resource['user.id'] || this.config.identity.userId,
+      teamId: resource['team.id'] || this.config.identity.teamId,
+      department: resource['department'] || this.config.identity.department,
+      taskType: (taskId && this.taskTypes.get(taskId)) || '',
+      model,
+      taskId
+    }
+  }
+
+  private onMetric(p: MetricPoint): void {
+    const d = this.dims(p.resource, p.timeMs, p.attrs.model ?? '')
+    const daily: Partial<Record<DailyCounter, number>> = {}
+    const task: Partial<Record<TaskCounter, number>> = {}
+
+    switch (p.name) {
+      case 'claude_code.token.usage': {
+        const map: Record<string, DailyCounter & TaskCounter> = {
+          input: 'input_tokens',
+          output: 'output_tokens',
+          cacheRead: 'cache_read',
+          cacheCreation: 'cache_creation'
+        }
+        const col = map[p.attrs.type ?? '']
+        if (!col) return
+        daily[col] = p.delta
+        task[col] = p.delta
+        break
+      }
+      case 'claude_code.cost.usage':
+        daily.cost_usd = p.delta
+        task.cost_usd = p.delta
+        break
+      case 'claude_code.code_edit_tool.decision': {
+        const dec = p.attrs.decision
+        if (dec === 'accept') daily.accepts = p.delta
+        else if (dec === 'reject') daily.rejects = p.delta
+        break
+      }
+      case 'claude_code.session.count':
+        daily.sessions = p.delta
+        break
+      case 'claude_code.active_time.total':
+        daily.active_secs = p.delta
+        break
+      case 'claude_code.lines_of_code.count':
+        if (p.attrs.type === 'removed') daily.lines_removed = p.delta
+        else daily.lines_added = p.delta
+        break
+      case 'claude_code.commit.count':
+        daily.commits = p.delta
+        break
+      case 'claude_code.pull_request.count':
+        daily.prs = p.delta
+        break
+      default:
+        return
+    }
+
+    try {
+      this.db.bumpDaily(d, daily)
+      if (d.taskId && Object.keys(task).length > 0) {
+        this.db.ensureTask(d.taskId, d.userId, d.taskType, p.resource['workspace.project'] ?? '')
+        this.db.bumpTask(d.taskId, task)
+      }
+    } catch (e) {
+      console.error('[analytics] metrik yazılamadı:', e)
+    }
+  }
+
+  private onLog(e: LogEvent): void {
+    const d = this.dims(e.resource, e.timeMs, e.attrs.model ?? '')
+    const daily: Partial<Record<DailyCounter, number>> = {}
+    const task: Partial<Record<TaskCounter, number>> = {}
+
+    switch (e.name) {
+      case 'claude_code.user_prompt':
+        daily.prompts = 1
+        task.prompts = 1
+        break
+      case 'claude_code.api_request':
+        daily.requests = 1
+        task.requests = 1
+        break
+      case 'claude_code.api_error':
+        daily.api_errors = 1
+        break
+      default:
+        return // tool_result/tool_decision: karar sayımı metrikten gelir
+    }
+
+    try {
+      this.db.bumpDaily(d, daily)
+      if (d.taskId && Object.keys(task).length > 0) {
+        this.db.ensureTask(d.taskId, d.userId, d.taskType, e.resource['workspace.project'] ?? '')
+        this.db.bumpTask(d.taskId, task)
+      }
+    } catch (err) {
+      console.error('[analytics] olay yazılamadı:', err)
+    }
+  }
+
+  // ── Kaynak C: uygulamanın görev yaşam döngüsü ──────
+
+  handleTaskEvent(ev: AnalyticsTaskEvent): void {
+    const userId = this.config.identity.userId
+    try {
+      switch (ev.event) {
+        case 'start':
+          if (ev.taskType) this.taskTypes.set(ev.taskId, ev.taskType)
+          this.db.ensureTask(ev.taskId, userId, ev.taskType ?? '', ev.project ?? '')
+          break
+        case 'cancel':
+          this.db.ensureTask(ev.taskId, userId, this.taskTypes.get(ev.taskId) ?? '', ev.project ?? '')
+          this.db.bumpTask(ev.taskId, { cancels: 1 })
+          break
+        case 'merge':
+          this.db.ensureTask(ev.taskId, userId, this.taskTypes.get(ev.taskId) ?? '', ev.project ?? '')
+          this.db.setTaskOutcome(ev.taskId, 'merged')
+          break
+        case 'abandon':
+          this.db.ensureTask(ev.taskId, userId, this.taskTypes.get(ev.taskId) ?? '', ev.project ?? '')
+          this.db.setTaskOutcome(ev.taskId, 'abandoned')
+          break
+      }
+    } catch (e) {
+      console.error('[analytics] görev olayı yazılamadı:', e)
+    }
+  }
+
+  // ── IPC yüzeyi ─────────────────────────────────────
+
+  async dashboard(): Promise<DashboardData> {
+    try {
+      // Pano açılırken oturum verisi bayatsa tazele.
+      if (Date.now() - this.lastScanAt > 2 * 60_000) await this.scanSessions()
+      const cfg = this.config
+      const from = dayString(new Date(Date.now() - cfg.windowDays * 86400_000))
+      return buildDashboard(this.db, cfg, {
+        cacheNoRead: this.scanner.noReadShare(from),
+        collector: {
+          ...this.collector.getStats(),
+          endpoint: `http://127.0.0.1:${this.collector.getStats().port}`
+        },
+        configPath: configFile(this.userDataDir)
+      })
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        cards: [],
+        totals: {
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheRead: 0,
+          cacheCreation: 0,
+          costUsd: 0,
+          requests: 0,
+          sessions: 0,
+          activeHours: 0,
+          mergedTasks: 0,
+          abandonedTasks: 0,
+          abandonedTokens: 0,
+          costPerMerged: null
+        },
+        byTaskType: [],
+        opportunity: null,
+        collector: {
+          running: false,
+          port: 0,
+          endpoint: '',
+          metricPoints: 0,
+          logEvents: 0,
+          lastIngestAt: null
+        },
+        configPath: configFile(this.userDataDir)
+      }
+    }
+  }
+
+  /** Aktif koçluk kartları — YALNIZCA bu makinenin kullanıcısına. */
+  cards(): CoachingCardData[] {
+    this.config = loadConfig(this.userDataDir) // eşik düzenlemeleri anında etkisin
+    try {
+      return this.db.activeCards(this.config.identity.userId).map((r) => ({
+        id: r.id,
+        metric: r.metric as MetricKey,
+        title: COACHING[r.metric as MetricKey]?.title ?? r.metric,
+        diagnosis: r.diagnosis,
+        tips: JSON.parse(r.tips) as string[],
+        value: r.value,
+        baseline: r.baseline,
+        teamMedian: r.team_median,
+        unit: (r.unit as 'ratio' | 'tokens' | 'count') ?? 'ratio',
+        createdAt: r.created_at
+      }))
+    } catch {
+      return []
+    }
+  }
+
+  dismissCard(id: string): void {
+    this.db.dismissCard(id)
+  }
+
+  info(): AnalyticsInfo {
+    return {
+      enabled: this.config.enabled,
+      userId: this.config.identity.userId,
+      teamId: this.config.identity.teamId,
+      configPath: configFile(this.userDataDir)
+    }
+  }
+}
