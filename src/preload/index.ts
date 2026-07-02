@@ -54,6 +54,9 @@ const api = {
 
   homeDir: (): Promise<string> => ipcRenderer.invoke(IPC.HOME_DIR),
 
+  setTitlebar: (color: string, symbolColor: string): void =>
+    ipcRenderer.send(IPC.SET_TITLEBAR, { color, symbolColor }),
+
   stateLoad: (): Promise<AppState> => ipcRenderer.invoke(IPC.STATE_LOAD),
 
   stateSave: (state: AppState): Promise<void> => ipcRenderer.invoke(IPC.STATE_SAVE, state),

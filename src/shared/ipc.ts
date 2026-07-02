@@ -9,6 +9,7 @@ export const IPC = {
   PTY_EXIT: 'pty:exit',
   PICK_FOLDER: 'dialog:pickFolder',
   HOME_DIR: 'app:homedir',
+  SET_TITLEBAR: 'app:setTitlebar',
   STATE_LOAD: 'state:load',
   STATE_SAVE: 'state:save',
   FS_LIST: 'fs:list',

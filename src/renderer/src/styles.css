@@ -130,11 +130,20 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 46px;
-  padding: 0 12px;
+  height: 45px;
+  /* sağda yerel pencere kontrolleri (─ □ ✕) için boşluk bırak */
+  padding: 0 145px 0 12px;
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  /* başlık çubuğu yok — üst çubuk sürüklenerek pencere taşınır */
+  -webkit-app-region: drag;
+}
+
+.toolbar button,
+.toolbar select,
+.toolbar input {
+  -webkit-app-region: no-drag;
 }
 
 .brand {

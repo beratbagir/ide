@@ -43,7 +43,10 @@ function createWindow(): void {
     minHeight: 500,
     show: false,
     title: 'Agent Workspace',
-    backgroundColor: '#11111b',
+    backgroundColor: '#0d0d12',
+    // Yerel başlık çubuğu yok — pencere kontrolleri uygulama çubuğuna gömülür.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#1a1a23', symbolColor: '#e8e8ef', height: 45 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -90,6 +93,22 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle(IPC.HOME_DIR, () => os.homedir())
+
+  // Tema değişince pencere kontrol düğmelerinin rengini uyarla.
+  ipcMain.on(
+    IPC.SET_TITLEBAR,
+    (e, { color, symbolColor }: { color: string; symbolColor: string }) => {
+      try {
+        BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay({
+          color,
+          symbolColor,
+          height: 45
+        })
+      } catch {
+        /* overlay desteklenmiyorsa yoksay */
+      }
+    }
+  )
 
   ipcMain.handle(IPC.STATE_LOAD, () => loadState())
   ipcMain.handle(IPC.STATE_SAVE, (_e, state: AppState) => saveState(state))

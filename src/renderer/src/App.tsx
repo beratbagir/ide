@@ -235,9 +235,17 @@ export default function App(): JSX.Element {
     })
   }, [tasks, swarms, theme, sidebarOpen, activeProjectId, projects, workspaces, panes])
 
-  // Temayı gövdeye uygula (CSS değişkenleri [data-theme] ile değişir).
+  // Temayı gövdeye uygula (CSS değişkenleri [data-theme] ile değişir)
+  // ve pencere kontrol düğmelerinin rengini eşle.
   useEffect(() => {
     document.body.dataset.theme = theme
+    const overlay: Record<string, { color: string; symbol: string }> = {
+      mocha: { color: '#1a1a23', symbol: '#e8e8ef' },
+      latte: { color: '#e6e9ef', symbol: '#4c4f69' },
+      nord: { color: '#353c4a', symbol: '#d8dee9' }
+    }
+    const o = overlay[theme] ?? overlay.mocha
+    window.api.setTitlebar(o.color, o.symbol)
   }, [theme])
 
   // ── Paneller ─────────────────────────────────────
