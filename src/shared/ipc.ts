@@ -26,6 +26,7 @@ export const IPC = {
   GIT_SHOW: 'git:show',
   WT_STATUS: 'git:wtStatus',
   POLICY_GET: 'policy:get',
+  POLICY_INIT: 'policy:init',
   PROMPTS_LIST: 'prompts:list',
   PROMPTS_SEED: 'prompts:seed',
   ANALYTICS_DASHBOARD: 'analytics:dashboard',

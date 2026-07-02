@@ -105,6 +105,9 @@ const api = {
   policyGet: (projectDir: string): Promise<ProjectPolicyView> =>
     ipcRenderer.invoke(IPC.POLICY_GET, projectDir),
 
+  policyInit: (projectDir: string): Promise<ProjectPolicyView> =>
+    ipcRenderer.invoke(IPC.POLICY_INIT, projectDir),
+
   promptsList: (projectDir: string): Promise<PromptTemplate[]> =>
     ipcRenderer.invoke(IPC.PROMPTS_LIST, projectDir),
 
