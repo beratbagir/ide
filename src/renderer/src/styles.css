@@ -2061,3 +2061,32 @@ body {
   margin-top: 6px;
   font-size: 11.5px;
 }
+
+/* ── Proje politikası (A2) ─────────────────────────── */
+
+.sidebar-policy {
+  flex-shrink: 0;
+}
+
+.policy-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 4px;
+}
+
+.policy-row {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.policy-on {
+  color: var(--ok);
+}
+
+.policy-off {
+  color: var(--warn);
+}

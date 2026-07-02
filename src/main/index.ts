@@ -7,7 +7,7 @@ import { AnalyticsService } from './analytics'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
-import { policyView } from './qualitygate'
+import { ensurePolicyFile, policyView } from './qualitygate'
 import { listPrompts, seedPrompts } from './prompts'
 import {
   IPC,
@@ -199,6 +199,10 @@ app.whenReady().then(() => {
   )
 
   ipcMain.handle(IPC.POLICY_GET, (_e, projectDir: string) => policyView(projectDir))
+  ipcMain.handle(IPC.POLICY_INIT, async (_e, projectDir: string) => {
+    await ensurePolicyFile(projectDir)
+    return policyView(projectDir)
+  })
   ipcMain.handle(IPC.PROMPTS_LIST, (_e, projectDir: string) => listPrompts(projectDir))
   ipcMain.handle(IPC.PROMPTS_SEED, (_e, projectDir: string) => seedPrompts(projectDir))
 

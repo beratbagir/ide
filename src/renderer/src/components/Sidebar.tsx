@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FsEntry, GitInfo, PromptTemplate, WorktreeInfo } from '../../../shared/ipc'
+import type {
+  FsEntry,
+  GitInfo,
+  ProjectPolicyView,
+  PromptTemplate,
+  WorktreeInfo
+} from '../../../shared/ipc'
 
 export interface SidebarWorkspaceItem {
   id: string
@@ -51,14 +57,23 @@ export function Sidebar({
   const [git, setGit] = useState<GitInfo>({ isRepo: false })
   const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([])
   const [prompts, setPrompts] = useState<PromptTemplate[]>([])
+  const [policy, setPolicy] = useState<ProjectPolicyView | null>(null)
 
   const refreshPrompts = useCallback(async () => {
     setPrompts(projectDir ? await window.api.promptsList(projectDir) : [])
+    setPolicy(projectDir ? await window.api.policyGet(projectDir) : null)
   }, [projectDir])
 
   useEffect(() => {
     void refreshPrompts()
   }, [refreshPrompts])
+
+  /** Politika dosyasını (yoksa şablonla oluşturup) editörde açar. */
+  const editPolicy = async (): Promise<void> => {
+    const view = await window.api.policyInit(projectDir)
+    setPolicy(view)
+    onOpenFile(view.path)
+  }
 
   /** Yeni boş şablon oluşturup editörde açar. */
   const newPrompt = async (): Promise<void> => {
@@ -192,6 +207,44 @@ export function Sidebar({
           </button>
         </header>
         <div className="tree">{projectDir && renderTree(projectDir, 0)}</div>
+      </div>
+
+      <div className="sidebar-section sidebar-policy">
+        <header className="sidebar-header">
+          <span title=".workspace/policy.json — kalite kapısı + DoD + model politikası">
+            🛡 Politika
+          </span>
+          <button
+            className="icon-btn"
+            title={policy?.exists ? 'Politikayı düzenle' : 'Varsayılan politika oluştur ve düzenle'}
+            onClick={() => void editPolicy()}
+          >
+            ✎
+          </button>
+        </header>
+        {policy?.exists ? (
+          <div className="policy-body">
+            <div className="policy-row">
+              Kalite kapısı:{' '}
+              <b className={policy.gateEnabled ? 'policy-on' : 'policy-off'}>
+                {policy.gateEnabled ? 'açık' : 'kapalı'}
+              </b>
+            </div>
+            {policy.checkNames.length > 0 && (
+              <div className="policy-row" title="Tanımlı kontroller">
+                Kontroller: {policy.checkNames.join(', ')}
+              </div>
+            )}
+            {policy.modelPolicy && (
+              <div className="policy-row">
+                Model: {policy.modelPolicy.mode === 'enforce' ? 'zorunlu' : 'öneri'}
+                {policy.modelPolicy.default ? ` · vars. ${policy.modelPolicy.default}` : ''}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="git-empty">Politika yok — ✎ ile şablondan oluştur.</div>
+        )}
       </div>
 
       <div className="sidebar-section sidebar-prompts">
