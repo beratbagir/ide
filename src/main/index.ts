@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
-import { promises as fs } from 'fs'
+import { app, BrowserWindow, dialog, ipcMain, type Rectangle } from 'electron'
+import { promises as fs, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import os from 'os'
 import { PtyManager } from './ptyManager'
@@ -19,10 +19,26 @@ const MAX_EDIT_SIZE = 1.5 * 1024 * 1024 // editörde açılabilecek en büyük d
 
 const manager = new PtyManager()
 
+function boundsFile(): string {
+  return join(app.getPath('userData'), 'window.json')
+}
+
+function loadBounds(): Partial<Rectangle> {
+  try {
+    const b = JSON.parse(readFileSync(boundsFile(), 'utf8'))
+    return typeof b === 'object' && b !== null ? b : {}
+  } catch {
+    return {}
+  }
+}
+
 function createWindow(): void {
+  const bounds = loadBounds()
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: bounds.width ?? 1440,
+    height: bounds.height ?? 900,
+    x: bounds.x,
+    y: bounds.y,
     minWidth: 800,
     minHeight: 500,
     show: false,
@@ -36,6 +52,17 @@ function createWindow(): void {
 
   manager.attachWindow(win)
   win.on('ready-to-show', () => win.show())
+
+  // Pencere kapanırken konum/boyutu senkron kaydet (async yazma quit'e yetişmeyebilir).
+  win.on('close', () => {
+    try {
+      if (!win.isMinimized() && !win.isMaximized()) {
+        writeFileSync(boundsFile(), JSON.stringify(win.getBounds()), 'utf8')
+      }
+    } catch {
+      /* kaydedilemezse varsayılanla açılır */
+    }
+  })
 
   // Geliştirmede Vite dev sunucusu, üretimde derlenmiş dosya.
   if (process.env['ELECTRON_RENDERER_URL']) {

@@ -1,4 +1,5 @@
-:root {
+:root,
+body[data-theme='mocha'] {
   --bg: #11111b;
   --surface: #181825;
   --surface-2: #1e1e2e;
@@ -8,6 +9,42 @@
   --text-dim: #7f849c;
   --accent: #89b4fa;
   --danger: #f38ba8;
+  --ok: #a6e3a1;
+  --warn: #f9e2af;
+  --dot: #26263a;
+  --on-accent: #11111b;
+}
+
+body[data-theme='latte'] {
+  --bg: #dce0e8;
+  --surface: #eff1f5;
+  --surface-2: #e6e9ef;
+  --border: #bcc0cc;
+  --border-focus: #1e66f5;
+  --text: #4c4f69;
+  --text-dim: #6c6f85;
+  --accent: #1e66f5;
+  --danger: #d20f39;
+  --ok: #40a02b;
+  --warn: #df8e1d;
+  --dot: #ccd0da;
+  --on-accent: #eff1f5;
+}
+
+body[data-theme='nord'] {
+  --bg: #242933;
+  --surface: #2e3440;
+  --surface-2: #3b4252;
+  --border: #434c5e;
+  --border-focus: #88c0d0;
+  --text: #d8dee9;
+  --text-dim: #7b88a1;
+  --accent: #88c0d0;
+  --danger: #bf616a;
+  --ok: #a3be8c;
+  --warn: #ebcb8b;
+  --dot: #333a47;
+  --on-accent: #2e3440;
 }
 
 * {
@@ -41,6 +78,64 @@ body {
   flex: 1;
   display: flex;
   min-height: 0;
+}
+
+/* ── Çalışma alanı şeridi ──────────────────────────── */
+
+.ws-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.ws-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 12px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ws-tab:hover {
+  border-color: var(--border);
+}
+
+.ws-tab-active {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ws-tab-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-tab-count {
+  font-size: 10.5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 6px;
+  color: var(--text-dim);
+}
+
+.ws-add {
+  padding: 2px 9px;
+  font-size: 13px;
 }
 
 /* ── Üst çubuk ─────────────────────────────────────── */
@@ -104,7 +199,7 @@ body {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #11111b;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -366,7 +461,7 @@ body {
   flex: 1;
   min-height: 0;
   padding: 6px 0 0 8px;
-  background: #181825;
+  background: var(--surface);
 }
 
 .pane-term .xterm {
@@ -512,13 +607,13 @@ body {
 }
 
 .chip-ok {
-  color: #a6e3a1;
-  border-color: #a6e3a155;
+  color: var(--ok);
+  border-color: var(--ok);
 }
 
 .chip-bad {
-  color: #f38ba8;
-  border-color: #f38ba855;
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .card-bottom {
@@ -536,9 +631,9 @@ body {
 }
 
 .btn-review {
-  background: #f9e2af;
-  border-color: #f9e2af;
-  color: #11111b;
+  background: var(--warn);
+  border-color: var(--warn);
+  color: var(--on-accent);
   font-weight: 600;
   padding: 3px 10px;
   font-size: 11.5px;
@@ -557,9 +652,9 @@ body {
 }
 
 .btn-start {
-  background: #a6e3a1;
-  border-color: #a6e3a1;
-  color: #11111b;
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--on-accent);
   font-weight: 600;
   padding: 3px 10px;
   font-size: 11.5px;
@@ -717,7 +812,7 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: #f9e2af;
+  color: var(--warn);
   flex-shrink: 0;
 }
 
@@ -747,7 +842,7 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background-image: radial-gradient(circle, #26263a 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
   background-size: 26px 26px;
 }
 

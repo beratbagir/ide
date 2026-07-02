@@ -20,7 +20,8 @@ export async function loadState(): Promise<AppState> {
     if (Array.isArray(parsed)) return { tasks: parsed, swarms: [] }
     return {
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
-      swarms: Array.isArray(parsed.swarms) ? parsed.swarms : []
+      swarms: Array.isArray(parsed.swarms) ? parsed.swarms : [],
+      ui: typeof parsed.ui === 'object' && parsed.ui !== null ? parsed.ui : undefined
     }
   } catch {
     return EMPTY // dosya yoksa ya da bozuksa boş durum

@@ -92,10 +92,32 @@ export interface Swarm {
   createdAt: number
 }
 
+// ── Oturum kalıcılığı ───────────────────────────────
+
+export interface PersistedPane {
+  cwd: string
+  title: string
+}
+
+export interface PersistedWorkspace {
+  id: string
+  name: string
+  projectDir: string
+  panes: PersistedPane[]
+}
+
+export interface UiState {
+  theme?: string
+  sidebarOpen?: boolean
+  workspaces?: PersistedWorkspace[]
+  activeWorkspaceId?: string
+}
+
 /** Diske yazılan uygulama durumu. */
 export interface AppState {
   tasks: Task[]
   swarms: Swarm[]
+  ui?: UiState
 }
 
 // ── Swarm / inceleme IPC sonuçları ──────────────────

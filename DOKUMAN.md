@@ -187,8 +187,16 @@ insan tarafı: görev kartlarındaki ve swarm denetçisindeki ± Diff düğmesi,
 worktree'nin değişen dosyalarını HEAD ↔ worktree yan yana karşılaştırmasıyla
 gösterir (@codemirror/merge, salt-okunur).)*
 
-### Aşama 6 — Cila
+### Aşama 6 — Cila ✅
 Temalar, komut blokları, oturum kalıcılığı, çoklu çalışma alanı sekmeleri.
+*(Teslim edildi: 3 tema — Mocha/Latte/Nord, terminal renkleri dahil, canlı
+geçiş; oturum kalıcılığı — çalışma alanları, paneller (cwd+başlık), tema,
+kenar çubuğu ve pencere konumu kapanışta saklanır, açılışta geri yüklenir;
+çoklu çalışma alanı şeridi — her alan kendi proje klasörü + panel takımı,
+arka plandaki alanların pty'leri çalışmaya devam eder; kısayollar —
+Ctrl+Shift+T yeni panel, Ctrl+Shift+W panel kapat, Ctrl+1–4 görünüm;
+paketleme — `npm run dist` ile NSIS kurulum sihirbazlı .exe. Warp tarzı
+komut blokları kapsam dışı bırakıldı — ihtiyaç doğarsa eklenir.)*
 
 ---
 
@@ -231,6 +239,7 @@ agent-workspace/
 npm install       # derleme adımı yok — @lydell/node-pty önceden derlenmiş gelir
 npm run dev       # geliştirme (HMR ile)
 npm run build     # üretim derlemesi (out/)
+npm run dist      # kurulabilir Windows .exe (dist/, NSIS) — ilk çalıştırma internet ister
 ```
 
 Uygulama açılınca panelde `claude` yaz **veya** panel başlığındaki **✦ Claude**
@@ -249,4 +258,6 @@ sonraki açılışlarda oturum hatırlanır.
 
 ---
 
-*Sonraki adım: Aşama 6 (cila — temalar, oturum kalıcılığı, çoklu çalışma alanı).*
+*Tüm aşamalar (0–6) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
+gelen geri bildirimler, Warp tarzı komut blokları, ölçekleme öncesi Anthropic
+teyidi (bkz. §3 ve §10).*

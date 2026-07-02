@@ -6,8 +6,15 @@ import { SwarmView } from './components/SwarmView'
 import { EditorPanel, type EditorRequest } from './components/EditorPanel'
 import type { Swarm, Task, TaskStatus } from '../../shared/ipc'
 
+interface Workspace {
+  id: string
+  name: string
+  projectDir: string
+}
+
 interface Pane {
   id: string
+  wsId: string
   cwd: string
   title: string
   /** Panel açıldığında kabukta otomatik çalıştırılacak komut. */
@@ -16,7 +23,12 @@ interface Pane {
 
 type View = 'terminals' | 'board' | 'swarm' | 'editor'
 
-const MAX_PANES = 6
+const MAX_PANES = 6 // çalışma alanı başına
+const THEMES = [
+  { key: 'mocha', label: 'Mocha (koyu)' },
+  { key: 'latte', label: 'Latte (açık)' },
+  { key: 'nord', label: 'Nord' }
+]
 
 /** Panel sayısına göre ızgara sütun sayısı. */
 function gridColumns(count: number): number {
@@ -29,6 +41,10 @@ let paneCounter = 0
 function nextPaneTitle(): string {
   paneCounter += 1
   return `Panel ${paneCounter}`
+}
+
+function basename(dir: string): string {
+  return dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir
 }
 
 /**
@@ -55,11 +71,13 @@ function buildClaudeCommand(task: Task): string {
 
 export default function App(): JSX.Element {
   const [view, setView] = useState<View>('terminals')
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [activeWsId, setActiveWsId] = useState<string>('')
   const [panes, setPanes] = useState<Pane[]>([])
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const [projectDir, setProjectDir] = useState<string>('')
   const [tasks, setTasks] = useState<Task[]>([])
   const [swarms, setSwarms] = useState<Swarm[]>([])
+  const [theme, setTheme] = useState('mocha')
   const stateLoaded = useRef(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [gitRefreshToken, setGitRefreshToken] = useState(0)
@@ -69,33 +87,102 @@ export default function App(): JSX.Element {
   const [editorRequest, setEditorRequest] = useState<EditorRequest | null>(null)
   const editorSeq = useRef(0)
   const panesRef = useRef<Pane[]>([])
+  const activeWsRef = useRef('')
 
   useEffect(() => {
     panesRef.current = panes
   }, [panes])
+  useEffect(() => {
+    activeWsRef.current = activeWsId
+  }, [activeWsId])
 
-  // Açılışta: ev dizini, kayıtlı durum ve ilk panel.
+  const activeWs = workspaces.find((w) => w.id === activeWsId) ?? null
+  const projectDir = activeWs?.projectDir ?? ''
+  const visiblePanes = panes.filter((p) => p.wsId === activeWsId)
+
+  // Açılışta: kayıtlı durumu yükle; yoksa ev dizininde tek alanlı başla.
   useEffect(() => {
     void Promise.all([window.api.homeDir(), window.api.stateLoad()]).then(([home, state]) => {
-      setProjectDir(home)
       setTasks(state.tasks)
       setSwarms(state.swarms)
+      if (state.ui?.theme) setTheme(state.ui.theme)
+      if (state.ui?.sidebarOpen !== undefined) setSidebarOpen(state.ui.sidebarOpen)
+
+      const saved = state.ui?.workspaces
+      if (saved && saved.length > 0) {
+        // Oturumu geri yükle: alanlar + panelleri (pty'ler yeniden açılır).
+        const wss: Workspace[] = saved.map((w) => ({
+          id: w.id,
+          name: w.name,
+          projectDir: w.projectDir
+        }))
+        const restoredPanes: Pane[] = saved.flatMap((w) =>
+          w.panes.map((p) => ({
+            id: crypto.randomUUID(),
+            wsId: w.id,
+            cwd: p.cwd,
+            title: p.title
+          }))
+        )
+        const active =
+          state.ui?.activeWorkspaceId && wss.some((w) => w.id === state.ui!.activeWorkspaceId)
+            ? state.ui.activeWorkspaceId
+            : wss[0].id
+        setWorkspaces(wss)
+        setPanes(restoredPanes)
+        setActiveWsId(active)
+        const firstVisible = restoredPanes.find((p) => p.wsId === active)
+        setFocusedId(firstVisible?.id ?? null)
+        paneCounter = restoredPanes.length
+      } else {
+        const ws: Workspace = { id: crypto.randomUUID(), name: basename(home), projectDir: home }
+        const first: Pane = {
+          id: crypto.randomUUID(),
+          wsId: ws.id,
+          cwd: home,
+          title: nextPaneTitle()
+        }
+        setWorkspaces([ws])
+        setActiveWsId(ws.id)
+        setPanes([first])
+        setFocusedId(first.id)
+      }
       stateLoaded.current = true
-      const first: Pane = { id: crypto.randomUUID(), cwd: home, title: nextPaneTitle() }
-      setPanes([first])
-      setFocusedId(first.id)
     })
   }, [])
 
-  // Durum her değiştiğinde diske yaz.
+  // Durum her değiştiğinde diske yaz (görevler + swarm'lar + UI oturumu).
   useEffect(() => {
-    if (stateLoaded.current) void window.api.stateSave({ tasks, swarms })
-  }, [tasks, swarms])
+    if (!stateLoaded.current) return
+    void window.api.stateSave({
+      tasks,
+      swarms,
+      ui: {
+        theme,
+        sidebarOpen,
+        activeWorkspaceId: activeWsId,
+        workspaces: workspaces.map((w) => ({
+          ...w,
+          panes: panes
+            .filter((p) => p.wsId === w.id)
+            .map((p) => ({ cwd: p.cwd, title: p.title }))
+        }))
+      }
+    })
+  }, [tasks, swarms, theme, sidebarOpen, activeWsId, workspaces, panes])
+
+  // Temayı gövdeye uygula (CSS değişkenleri [data-theme] ile değişir).
+  useEffect(() => {
+    document.body.dataset.theme = theme
+  }, [theme])
+
+  // ── Paneller ─────────────────────────────────────
 
   const addPaneAt = useCallback((cwd: string) => {
+    const wsId = activeWsRef.current
     setPanes((prev) => {
-      if (prev.length >= MAX_PANES) return prev
-      const pane: Pane = { id: crypto.randomUUID(), cwd, title: nextPaneTitle() }
+      if (prev.filter((p) => p.wsId === wsId).length >= MAX_PANES) return prev
+      const pane: Pane = { id: crypto.randomUUID(), wsId, cwd, title: nextPaneTitle() }
       setFocusedId(pane.id)
       return [...prev, pane]
     })
@@ -106,8 +193,10 @@ export default function App(): JSX.Element {
 
   const closePane = useCallback((id: string) => {
     setPanes((prev) => {
+      const closing = prev.find((p) => p.id === id)
       const next = prev.filter((p) => p.id !== id)
-      setFocusedId((f) => (f === id ? (next[next.length - 1]?.id ?? null) : f))
+      const sameWs = next.filter((p) => p.wsId === closing?.wsId)
+      setFocusedId((f) => (f === id ? (sameWs[sameWs.length - 1]?.id ?? null) : f))
       return next
     })
     // Panele bağlı "Devam"daki görev varsa incelemeye taşı.
@@ -120,9 +209,63 @@ export default function App(): JSX.Element {
     )
   }, [])
 
+  // ── Çalışma alanları ─────────────────────────────
+
+  const addWorkspace = useCallback(async () => {
+    const dir = await window.api.pickFolder()
+    if (!dir) return
+    const ws: Workspace = { id: crypto.randomUUID(), name: basename(dir), projectDir: dir }
+    const pane: Pane = { id: crypto.randomUUID(), wsId: ws.id, cwd: dir, title: nextPaneTitle() }
+    setWorkspaces((prev) => [...prev, ws])
+    setPanes((prev) => [...prev, pane])
+    setActiveWsId(ws.id)
+    setFocusedId(pane.id)
+    setView('terminals')
+  }, [])
+
+  const switchWorkspace = useCallback(
+    (id: string) => {
+      setActiveWsId(id)
+      const wsPanes = panesRef.current.filter((p) => p.wsId === id)
+      setFocusedId(wsPanes[wsPanes.length - 1]?.id ?? null)
+    },
+    []
+  )
+
+  const closeWorkspace = useCallback(
+    (id: string) => {
+      if (workspaces.length <= 1) return
+      const wsPanes = panesRef.current.filter((p) => p.wsId === id)
+      if (
+        wsPanes.length > 0 &&
+        !window.confirm('Bu çalışma alanındaki tüm terminaller kapatılacak — devam?')
+      )
+        return
+      setPanes((prev) => prev.filter((p) => p.wsId !== id))
+      setWorkspaces((prev) => {
+        const next = prev.filter((w) => w.id !== id)
+        if (activeWsRef.current === id && next.length > 0) {
+          setActiveWsId(next[next.length - 1].id)
+          const np = panesRef.current.filter(
+            (p) => p.wsId === next[next.length - 1].id && p.wsId !== id
+          )
+          setFocusedId(np[np.length - 1]?.id ?? null)
+        }
+        return next
+      })
+    },
+    [workspaces.length]
+  )
+
   const pickFolder = useCallback(async () => {
     const dir = await window.api.pickFolder()
-    if (dir) setProjectDir(dir)
+    if (!dir) return
+    // Aktif çalışma alanının projesini değiştir.
+    setWorkspaces((prev) =>
+      prev.map((w) =>
+        w.id === activeWsRef.current ? { ...w, projectDir: dir, name: basename(dir) } : w
+      )
+    )
   }, [])
 
   // ── Kanban eylemleri ─────────────────────────────
@@ -137,59 +280,60 @@ export default function App(): JSX.Element {
 
   const moveTask = useCallback((id: string, status: TaskStatus) => {
     setTasks((prev) =>
-      prev.map((t) => (t.id === id && t.status !== status ? { ...t, status, updatedAt: Date.now() } : t))
+      prev.map((t) =>
+        t.id === id && t.status !== status ? { ...t, status, updatedAt: Date.now() } : t
+      )
     )
   }, [])
 
-  const startTask = useCallback(
-    async (task: Task) => {
-      // Not: ardışık toplu başlatmalarda güncel sayı için ref kullanılır.
-      if (panesRef.current.length >= MAX_PANES) return
+  const startTask = useCallback(async (task: Task) => {
+    const wsId = activeWsRef.current
+    // Not: ardışık toplu başlatmalarda güncel sayı için ref kullanılır.
+    if (panesRef.current.filter((p) => p.wsId === wsId).length >= MAX_PANES) return
 
-      // İzolasyon istendiyse görev için worktree oluştur.
-      let cwd = task.projectDir
-      let worktreePath: string | undefined
-      let branch: string | undefined
-      if (task.useWorktree) {
-        const res = await window.api.worktreeAdd(task.projectDir, task.title)
-        if (res.ok && res.path) {
-          cwd = res.path
-          worktreePath = res.path
-          branch = res.branch
-          setGitRefreshToken((t) => t + 1)
-        } else {
-          window.alert(
-            `Worktree oluşturulamadı:\n${res.error}\n\nGörev, proje klasöründe (izolasyonsuz) başlatılacak.`
-          )
-        }
-      }
-
-      const pane: Pane = {
-        id: crypto.randomUUID(),
-        cwd,
-        title: task.title,
-        autoCmd: buildClaudeCommand(task)
-      }
-      setPanes((prev) => [...prev, pane])
-      setFocusedId(pane.id)
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id === task.id
-            ? {
-                ...t,
-                status: 'in_progress',
-                paneId: pane.id,
-                worktreePath,
-                branch,
-                updatedAt: Date.now()
-              }
-            : t
+    // İzolasyon istendiyse görev için worktree oluştur.
+    let cwd = task.projectDir
+    let worktreePath: string | undefined
+    let branch: string | undefined
+    if (task.useWorktree) {
+      const res = await window.api.worktreeAdd(task.projectDir, task.title)
+      if (res.ok && res.path) {
+        cwd = res.path
+        worktreePath = res.path
+        branch = res.branch
+        setGitRefreshToken((t) => t + 1)
+      } else {
+        window.alert(
+          `Worktree oluşturulamadı:\n${res.error}\n\nGörev, proje klasöründe (izolasyonsuz) başlatılacak.`
         )
+      }
+    }
+
+    const pane: Pane = {
+      id: crypto.randomUUID(),
+      wsId,
+      cwd,
+      title: task.title,
+      autoCmd: buildClaudeCommand(task)
+    }
+    setPanes((prev) => [...prev, pane])
+    setFocusedId(pane.id)
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              status: 'in_progress',
+              paneId: pane.id,
+              worktreePath,
+              branch,
+              updatedAt: Date.now()
+            }
+          : t
       )
-      setView('terminals')
-    },
-    []
-  )
+    )
+    setView('terminals')
+  }, [])
 
   // ── Swarm / inceleme kapısı ──────────────────────
 
@@ -218,7 +362,10 @@ export default function App(): JSX.Element {
 
         const swarmId = crypto.randomUUID()
         const now = Date.now()
-        setSwarms((prev) => [...prev, { id: swarmId, mission: prompt, projectDir: dir, createdAt: now }])
+        setSwarms((prev) => [
+          ...prev,
+          { id: swarmId, mission: prompt, projectDir: dir, createdAt: now }
+        ])
         setTasks((prev) => [
           ...prev,
           ...res.subtasks!.map((st) => ({
@@ -252,14 +399,18 @@ export default function App(): JSX.Element {
     if (!activeSwarm) return
     const queued = tasks.filter((t) => t.swarmId === activeSwarm.id && t.status === 'backlog')
     for (const t of queued) {
-      if (panesRef.current.length >= MAX_PANES) break
+      if (panesRef.current.filter((p) => p.wsId === activeWsRef.current).length >= MAX_PANES) break
       await startTask(t)
     }
   }, [activeSwarm, tasks, startTask])
 
   const deleteSwarm = useCallback(() => {
     if (!activeSwarm) return
-    if (!window.confirm('Swarm ve tüm görevleri silinsin mi? (Worktree\'ler kenar çubuğundan ayrıca kaldırılabilir.)'))
+    if (
+      !window.confirm(
+        "Swarm ve tüm görevleri silinsin mi? (Worktree'ler kenar çubuğundan ayrıca kaldırılabilir.)"
+      )
+    )
       return
     setTasks((prev) => prev.filter((t) => t.swarmId !== activeSwarm.id))
     setSwarms((prev) => prev.filter((s) => s.id !== activeSwarm.id))
@@ -267,6 +418,8 @@ export default function App(): JSX.Element {
 
   const goToPane = useCallback((task: Task) => {
     if (!task.paneId) return
+    const pane = panesRef.current.find((p) => p.id === task.paneId)
+    if (pane) setActiveWsId(pane.wsId)
     setFocusedId(task.paneId)
     setView('terminals')
   }, [])
@@ -341,9 +494,7 @@ export default function App(): JSX.Element {
         return
       }
       setTasks((prev) =>
-        prev.map((t) =>
-          t.id === task.id ? { ...t, status: 'done', updatedAt: Date.now() } : t
-        )
+        prev.map((t) => (t.id === task.id ? { ...t, status: 'done', updatedAt: Date.now() } : t))
       )
       // Birleşen dalın worktree'si artık gereksiz — sessizce kaldırmayı dene.
       const info = await window.api.gitInfo(task.projectDir)
@@ -355,6 +506,34 @@ export default function App(): JSX.Element {
       setMergingId(null)
     }
   }, [])
+
+  // ── Klavye kısayolları ───────────────────────────
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyT') {
+        e.preventDefault()
+        addPane()
+      } else if (e.ctrlKey && e.shiftKey && e.code === 'KeyW') {
+        e.preventDefault()
+        if (focusedId) closePane(focusedId)
+      } else if (e.ctrlKey && !e.shiftKey && !e.altKey) {
+        const views: Record<string, View> = {
+          Digit1: 'terminals',
+          Digit2: 'board',
+          Digit3: 'swarm',
+          Digit4: 'editor'
+        }
+        const v = views[e.code]
+        if (v) {
+          e.preventDefault()
+          setView(v)
+        }
+      }
+    }
+    document.addEventListener('keydown', handler, true)
+    return () => document.removeEventListener('keydown', handler, true)
+  }, [addPane, closePane, focusedId])
 
   return (
     <div className="app">
@@ -370,46 +549,94 @@ export default function App(): JSX.Element {
         <nav className="tabs">
           <button
             className={`tab${view === 'terminals' ? ' tab-active' : ''}`}
+            title="Ctrl+1"
             onClick={() => setView('terminals')}
           >
             Terminaller
           </button>
           <button
             className={`tab${view === 'board' ? ' tab-active' : ''}`}
+            title="Ctrl+2"
             onClick={() => setView('board')}
           >
             Pano
           </button>
           <button
             className={`tab${view === 'swarm' ? ' tab-active' : ''}`}
+            title="Ctrl+3"
             onClick={() => setView('swarm')}
           >
             🐝 Swarm
           </button>
           <button
             className={`tab${view === 'editor' ? ' tab-active' : ''}`}
+            title="Ctrl+4"
             onClick={() => setView('editor')}
           >
             Editör
           </button>
         </nav>
-        <div className="toolbar-project" title="Yeni paneller bu klasörde açılır">
-          <button className="btn" onClick={pickFolder}>
+        <div className="toolbar-project" title="Aktif çalışma alanının proje klasörü">
+          <button className="btn" onClick={() => void pickFolder()}>
             📁 Klasör
           </button>
           <span className="project-path">{projectDir}</span>
         </div>
         <div className="toolbar-actions">
+          <select
+            className="task-form-select"
+            value={theme}
+            onChange={(e) => setTheme(e.target.value)}
+            title="Tema"
+          >
+            {THEMES.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.label}
+              </option>
+            ))}
+          </select>
           <button
             className="btn btn-primary"
             onClick={addPane}
-            disabled={panes.length >= MAX_PANES}
-            title={`Yeni terminal paneli (en çok ${MAX_PANES})`}
+            disabled={visiblePanes.length >= MAX_PANES}
+            title={`Yeni terminal paneli (Ctrl+Shift+T, en çok ${MAX_PANES})`}
           >
             ＋ Panel
           </button>
         </div>
       </header>
+
+      {/* Çalışma alanı şeridi */}
+      <div className="ws-strip">
+        {workspaces.map((ws) => (
+          <div
+            key={ws.id}
+            className={`ws-tab${ws.id === activeWsId ? ' ws-tab-active' : ''}`}
+            title={ws.projectDir}
+            onClick={() => switchWorkspace(ws.id)}
+          >
+            <span className="ws-tab-name">{ws.name}</span>
+            <span className="ws-tab-count">
+              {panes.filter((p) => p.wsId === ws.id).length}
+            </span>
+            {workspaces.length > 1 && (
+              <button
+                className="icon-btn icon-btn-danger"
+                title="Çalışma alanını kapat"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  closeWorkspace(ws.id)
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+        <button className="btn ws-add" title="Yeni çalışma alanı (klasör seç)" onClick={() => void addWorkspace()}>
+          ＋
+        </button>
+      </div>
 
       <div className="content">
         {sidebarOpen && (
@@ -425,7 +652,7 @@ export default function App(): JSX.Element {
         <main
           className="grid"
           style={{
-            gridTemplateColumns: `repeat(${gridColumns(panes.length)}, 1fr)`,
+            gridTemplateColumns: `repeat(${gridColumns(visiblePanes.length)}, 1fr)`,
             display: view === 'terminals' ? 'grid' : 'none'
           }}
         >
@@ -436,6 +663,8 @@ export default function App(): JSX.Element {
               cwd={pane.cwd}
               title={pane.title}
               autoCmd={pane.autoCmd}
+              theme={theme}
+              hidden={pane.wsId !== activeWsId}
               focused={pane.id === focusedId}
               onFocus={() => setFocusedId(pane.id)}
               onClose={() => closePane(pane.id)}
@@ -447,7 +676,7 @@ export default function App(): JSX.Element {
           <Board
             tasks={tasks}
             defaultDir={projectDir}
-            canStart={panes.length < MAX_PANES}
+            canStart={visiblePanes.length < MAX_PANES}
             reviewingId={reviewingId}
             mergingId={mergingId}
             onAdd={addTask}
@@ -466,7 +695,7 @@ export default function App(): JSX.Element {
             tasks={swarmTasks}
             planning={planningSwarm}
             defaultDir={projectDir}
-            canStart={panes.length < MAX_PANES}
+            canStart={visiblePanes.length < MAX_PANES}
             reviewingId={reviewingId}
             mergingId={mergingId}
             panes={panes.map((p) => ({ id: p.id, title: p.title }))}
