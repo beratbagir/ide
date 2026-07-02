@@ -1,0 +1,99 @@
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { promises as fs } from 'fs'
+import { join } from 'path'
+import os from 'os'
+import { PtyManager } from './ptyManager'
+import { loadTasks, saveTasks } from './store'
+import { gitInfo, worktreeAdd, worktreeList, worktreeRemove } from './git'
+import { IPC, type FsEntry, type PtyCreateOptions, type Task } from '../shared/ipc'
+
+const manager = new PtyManager()
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 800,
+    minHeight: 500,
+    show: false,
+    title: 'Agent Workspace',
+    backgroundColor: '#11111b',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  manager.attachWindow(win)
+  win.on('ready-to-show', () => win.show())
+
+  // Geliştirmede Vite dev sunucusu, üretimde derlenmiş dosya.
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    win.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+app.whenReady().then(() => {
+  ipcMain.handle(IPC.PTY_CREATE, (_e, opts: PtyCreateOptions) => manager.create(opts))
+  ipcMain.on(IPC.PTY_WRITE, (_e, { id, data }: { id: string; data: string }) =>
+    manager.write(id, data)
+  )
+  ipcMain.on(
+    IPC.PTY_RESIZE,
+    (_e, { id, cols, rows }: { id: string; cols: number; rows: number }) =>
+      manager.resize(id, cols, rows)
+  )
+  ipcMain.on(IPC.PTY_KILL, (_e, { id }: { id: string }) => manager.kill(id))
+
+  ipcMain.handle(IPC.PICK_FOLDER, async () => {
+    const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
+    return result.canceled ? null : result.filePaths[0]
+  })
+
+  ipcMain.handle(IPC.HOME_DIR, () => os.homedir())
+
+  ipcMain.handle(IPC.TASKS_LOAD, () => loadTasks())
+  ipcMain.handle(IPC.TASKS_SAVE, (_e, tasks: Task[]) => saveTasks(tasks))
+
+  ipcMain.handle(IPC.FS_LIST, async (_e, dir: string): Promise<FsEntry[]> => {
+    try {
+      const entries = await fs.readdir(dir, { withFileTypes: true })
+      return entries
+        .filter((e) => e.name !== '.git')
+        .map((e) => ({ name: e.name, path: join(dir, e.name), isDir: e.isDirectory() }))
+        .sort((a, b) =>
+          a.isDir === b.isDir ? a.name.localeCompare(b.name, 'tr') : a.isDir ? -1 : 1
+        )
+    } catch {
+      return []
+    }
+  })
+
+  ipcMain.handle(IPC.GIT_INFO, (_e, dir: string) => gitInfo(dir))
+  ipcMain.handle(IPC.WT_LIST, (_e, root: string) => worktreeList(root))
+  ipcMain.handle(IPC.WT_ADD, (_e, { projectDir, title }: { projectDir: string; title: string }) =>
+    worktreeAdd(projectDir, title)
+  )
+  ipcMain.handle(
+    IPC.WT_REMOVE,
+    (_e, { root, path, force }: { root: string; path: string; force: boolean }) =>
+      worktreeRemove(root, path, force)
+  )
+
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  manager.killAll()
+  app.quit()
+})
+
+app.on('before-quit', () => {
+  manager.killAll()
+})

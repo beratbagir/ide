@@ -1,0 +1,235 @@
+# Agent Workspace — Ürün ve Mimari Dokümanı
+
+> Çalışma adı: **Agent Workspace**. Şirket içi, BridgeMind tarzı, çok-agentlı bir
+> masaüstü geliştirme ortamı. Bu doküman ne inşa ettiğimizi, **neden bu şekilde**
+> inşa ettiğimizi ve hangi sırayla ilerleyeceğimizi tanımlar.
+
+---
+
+## 1. Tek cümlelik özet
+
+Her çalışanın kendi bilgisayarına kurduğu; kendi Claude Max hesabıyla giriş yapmış
+**resmi Claude Code** ajanlarını terminal panellerinde paralel çalıştıran; bunların
+üstüne kanban, çoklu-agent koordinasyonu ve dosya ağacı koyan bir masaüstü
+uygulaması.
+
+Merkezi sunucu yok. API anahtarı yok. Claude Code aboneliği dışında ek token
+maliyeti yok. Kullanım şartları sorunu yok.
+
+---
+
+## 2. Temel kararlar ve gerekçeleri
+
+Bu kararlar tartışıldı ve kilitlendi. Sonraki her teknik seçim bunlara uymalı.
+
+| Karar | Neden |
+|---|---|
+| **Masaüstü uygulaması** (kullanıcı başına kurulum), merkezi web sunucusu değil | Merkezi sunucu, herkesin aboneliğini tek bir yerde çalıştırmak demek — bu hem token maliyeti hem de kullanım şartı sorunu doğurur. Masaüstü, işi her kişinin kendi makinesinde tutar. |
+| **Her kullanıcı kendi Max hesabıyla, resmi Claude Code üzerinden** | Sıfır ek token maliyeti (herkes kendi planından harcar) **ve** kural uyumu (aşağıya bakınız). |
+| **Terminal-merkezli tasarım** | BridgeMind'ın da yaptığı budur: asıl yüzey terminal ızgarasıdır; ajanlar (Claude Code) panellerde koşar. Editör ikincil, hafif bir bileşendir. |
+| **Ajanları git worktree ile izole et** | Aynı repoda paralel çalışan ajanlar birbirinin dosyasına dokunmasın; her ajan kendi worktree'sinde çalışır. |
+| **İnsan döngüde kalır** | Merge öncesi bir inceleme (reviewer) kapısı; hiçbir şey gözden geçirilmeden birleşmez. |
+
+---
+
+## 3. Uyumluluk sınırı (önemli — buradan sapmayın)
+
+Bu bölüm, projeyi yanlış yöne çekebilecek tek şeyi netleştirir.
+
+Anthropic'in **Şubat 2026** politikasına göre, abonelik (OAuth) kimlik bilgileri —
+Pro, Max, hatta Team/Enterprise dahil — yalnızca **resmi Claude Code ve Anthropic'in
+kendi uygulamaları** içinde kullanılmak içindir.
+
+**Yapılabilir (uyumlu):**
+- Kişinin kendi makinesinde, kendi Max girişiyle **resmi Claude Code**'u çalıştırmak.
+- Bizim uygulamamızın bu resmi Claude Code'u **sarmalaması / yönetmesi** (Cline ve
+  Zed'in yaptığı gibi). Model çağrıları resmi araç üzerinden gider.
+
+**Yapılamaz (kural ihlali / ban riski):**
+- Abonelik OAuth token'ını çıkarıp kendi sunucumuzda / kendi servisimizde kullanmak.
+- Bir kişinin aboneliğini birden çok kişiye paylaştırmak (tek koltuk, çok kullanıcı).
+- Kendi platformumuzu doğrudan Claude'a bağlamak için abonelik kullanmak; bunun
+  için **API anahtarı** (Claude Console) veya Bedrock/Vertex gerekir — ki bu da
+  token maliyeti demektir.
+
+**Kural:** *Bir insan, bir abonelik, bir fayda sahibi — ve kimlik bilgisi yalnızca
+resmi uygulamada.* Bizim modelimiz (herkes kendi makinesinde, kendi girişi, resmi
+Claude Code) bu sınırın içinde kalır.
+
+> Not: Bu politikanın mesajlaşması son aylarda birkaç kez değişti. Ölçeklemeden önce
+> tam kurgunuzu Anthropic satış/destek ile bir kez teyit etmeniz önerilir.
+
+---
+
+## 4. Mimari
+
+Uygulama üç katmanlı düşünülebilir: **kabuk → paneller → ajanlar**.
+
+```mermaid
+flowchart TD
+    subgraph Uygulama["Agent Workspace (masaüstü, Electron)"]
+        UI["Arayüz kabuğu<br/>ızgara · kanban · dosya ağacı"]
+        ORK["Orkestrasyon<br/>görev dağıtımı · roller · inceleme kapısı"]
+        PTY["Terminal katmanı<br/>xterm.js + node-pty"]
+    end
+
+    CC["Resmi Claude Code<br/>(kullanıcının kendi Max girişi)"]
+    WT["git worktree'ler<br/>ajan başına izolasyon"]
+    REPO["Yerel repo"]
+
+    UI --> ORK --> PTY --> CC
+    CC --> WT --> REPO
+```
+
+### Bileşenler
+
+- **Kabuk (Electron):** Pencere, pano düzeni, sekmeler, tema. Uygulamanın kimliği
+  buradadır.
+- **Terminal katmanı (`xterm.js` + `node-pty`):** Her panel bir pty. Ajanlar bu
+  panellerde koşar. (Tohum sürümde bir panel var.)
+- **Ajan çalıştırma:** Panelde `claude` komutuyla başlayan resmi Claude Code. Giriş
+  kullanıcının kendi Max hesabıdır; oturum ilk seferden sonra hatırlanır.
+- **Orkestrasyon / Swarm:** Bir görevi alt görevlere böler, panellere/rollere atar,
+  dosya sahipliğini uygular, merge öncesi inceleme yaptırır (bkz. Bölüm 6).
+- **Kanban:** Görevleri sütunlarda yönetir; bir görevi seçince ilgili panelde ajanı
+  otomatik başlatır.
+- **Dosya ağacı:** Sol kenarda proje dosyaları.
+- **Hafif editör (opsiyonel):** Sözdizimi renklendirme + dosya izleme. En sona
+  bırakılır; gerekirse CodeMirror ile eklenir.
+
+---
+
+## 5. Teknoloji yığını
+
+| Katman | Seçim | Not |
+|---|---|---|
+| Masaüstü kabuk | **Electron** | Alternatif: Tauri (daha hafif). Bu kategorideki araçların çoğu Electron kullanıyor. |
+| Arayüz | **React + TypeScript** | Pano/ızgara/kanban için. |
+| Terminal | **xterm.js** (`@xterm/xterm`) | Warp tarzı komut blokları ileride eklenebilir. |
+| Terminal arka uç | **@lydell/node-pty** | node-pty'nin önceden derlenmiş (N-API) çatalı; Electron için yeniden derleme ve Windows'ta VS Build Tools **gerektirmez**. API birebir aynı. |
+| Derleme/geliştirme | **electron-vite** | main/preload/renderer'ı tek araçla derler; HMR ile hızlı geliştirme. |
+| Ajan | **Resmi Claude Code** | Kullanıcının Max girişi ile. |
+| İzolasyon | **git worktree** | Ajan başına ayrı çalışma kopyası. |
+| Yerel durum | **SQLite** *(Aşama 2'de)* | Görevler, pano durumu, oturum geçmişi. `better-sqlite3` de native modül olduğundan kanban gelene kadar eklenmez; gerekirse önce JSON dosyasıyla başlanır. |
+| Paylaşılan bağlam | Proje içi dosyalar (örn. `.workspace/`) | Kararların kalıcılığı; git'e commit edilebilir. |
+
+---
+
+## 6. Çoklu-agent (Swarm) modeli
+
+Tek genel amaçlı bir asistan yerine, rol tabanlı bir ekip.
+
+- **Coordinator** — görevi alt görevlere böler, sıralar, durumu izler.
+- **Builder(lar)** — kod yazar. Her builder yalnızca kendi dosyalarına sahiptir.
+- **Scout** — keşif/araştırma (kod tabanını gezme, bağımlılık analizi).
+- **Reviewer** — her birleştirme öncesi doğruluk, güvenlik ve tutarlılık kontrolü.
+
+**İki temel kural:**
+1. **Dosya sahipliği:** İki ajan asla aynı dosyaya dokunmaz → merge çakışması
+   tasarımca imkânsız. Her görev, dokunduğu dosyaların tek sahibidir.
+2. **İnceleme kapısı:** Hiçbir görev, Reviewer onayı olmadan birleşmez.
+
+Tipik akış: `prompt → coordinator böler → builder'lar paralel yazar (worktree) →
+reviewer inceler → merge`.
+
+---
+
+## 7. Yol haritası (aşamalı)
+
+Her aşama çalışır bir sürüm bırakır; bir sonrakine üstüne eklenir.
+
+### Aşama 0 — Tohum ✅
+Tek terminal panelli Electron uygulaması. Panelde `claude` ile resmi Claude Code
+çalışır. *(Aşama 1 ile birlikte, baştan React + TS mimarisiyle teslim edildi.)*
+
+### Aşama 1 — Panel ızgarası ✅
+1 panel yerine 2×2 / 4 / 6 düzen. Bölme, kapatma, odak yönetimi. Her panel
+bağımsız bir ajan/terminal. *(Teslim edildi: en çok 6 panel, otomatik ızgara
+düzeni, odak vurgusu, panel başına "✦ Claude" hızlı başlatma düğmesi, çalışma
+klasörü seçici.)*
+
+### Aşama 2 — Kanban + otomatik başlatma ✅
+Sütunlu görev panosu (Sırada / Devam / İnceleme / Bitti). Bir görev seçilince,
+uygun projede bir panelde ajan otomatik başlar. *(Teslim edildi: sürükle-bırak
+pano, görev başına proje klasörü, "▶ Başlat" ile panelde `claude '<görev>'`
+otomatik başlatma, görevler `userData/tasks.json` dosyasında kalıcı. Görevin
+paneli kapatılırsa görev otomatik "İnceleme"ye taşınır.)*
+
+### Aşama 3 — Dosya ağacı + git ✅
+Sol kenarda proje ağacı. Worktree yönetimi. Branch/PR ile çalışma.
+*(Teslim edildi: tembel yüklenen dosya ağacı, aktif dal göstergesi, görev başına
+"worktree'de izole çalıştır" seçeneği — `task/<slug>` dalıyla `<repo>.worktrees/`
+yan klasöründe worktree açılır, ajan orada koşar. Kenar çubuğundan worktree
+panelde açılabilir / kaldırılabilir; kaydedilmemiş değişiklik varsa zorla
+kaldırma onay ister.)*
+
+### Aşama 4 — Swarm
+Coordinator / Builder / Scout / Reviewer rolleri, dosya sahipliği ve inceleme
+kapısı (Bölüm 6).
+
+### Aşama 5 — Hafif editör (opsiyonel)
+Diff'e bakmak ve küçük düzenlemeler için CodeMirror tabanlı panel.
+
+### Aşama 6 — Cila
+Temalar, komut blokları, oturum kalıcılığı, çoklu çalışma alanı sekmeleri.
+
+---
+
+## 8. Proje yapısı
+
+Güncel yapı (electron-vite düzeni):
+
+```
+agent-workspace/
+├── package.json
+├── electron.vite.config.ts
+└── src/
+    ├── main/              # ana süreç: pencere, IPC, PtyManager
+    │   ├── index.ts
+    │   ├── ptyManager.ts
+    │   ├── git.ts         # gitInfo, worktree ekle/listele/kaldır
+    │   └── store.ts       # görevlerin JSON kalıcılığı (userData/tasks.json)
+    ├── preload/           # güvenli IPC köprüsü (contextBridge)
+    │   └── index.ts
+    ├── shared/            # IPC kanal adları ve ortak tipler
+    │   └── ipc.ts
+    └── renderer/          # React arayüz
+        ├── index.html
+        └── src/
+            ├── App.tsx            # ızgara + pano sekmeleri + üst çubuk
+            └── components/
+                ├── TerminalPane.tsx
+                ├── Board.tsx      # kanban panosu
+                └── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
+
+İleride eklenecek: src/main/orchestration/ (swarm mantığı: roller, dosya
+sahipliği, inceleme).
+```
+
+---
+
+## 9. Çalıştırma
+
+```bash
+npm install       # derleme adımı yok — @lydell/node-pty önceden derlenmiş gelir
+npm run dev       # geliştirme (HMR ile)
+npm run build     # üretim derlemesi (out/)
+```
+
+Uygulama açılınca panelde `claude` yaz **veya** panel başlığındaki **✦ Claude**
+düğmesine bas. İlk seferde tarayıcıda kendi Max hesabınla giriş yaparsın;
+sonraki açılışlarda oturum hatırlanır.
+
+---
+
+## 10. Açık sorular / kararlar
+
+- **Electron mi, Tauri mi?** Electron ile başlıyoruz; Tauri daha hafif ama ekosistem
+  daha küçük.
+- **Kaç panel?** Varsayılan ızgara boyutu (4? 6?).
+- **Paylaşılan bağlam** nerede tutulacak — proje içi `.workspace/` klasörü mü?
+- **Ölçekleme öncesi** Anthropic ile kullanım kurgusunun teyidi.
+
+---
+
+*Sonraki adım: Aşama 4 (Swarm — roller, dosya sahipliği, inceleme kapısı).*
