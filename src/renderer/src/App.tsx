@@ -1152,7 +1152,11 @@ export default function App(): JSX.Element {
         <EditorPanel request={editorRequest} visible={view === 'editor'} />
 
         {/* Verimlilik panosu (yönetici görünümü — toplu, kişi sıralaması yok). */}
-        <AnalyticsDashboard visible={view === 'analytics'} onOpenConfig={openFile} />
+        <AnalyticsDashboard
+          visible={view === 'analytics'}
+          projectDir={projectDir}
+          onOpenConfig={openFile}
+        />
       </div>
 
       {/* Kişisel koçluk kartları — yalnızca bu makinenin kullanıcısına. */}

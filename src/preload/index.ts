@@ -5,6 +5,7 @@ import {
   type AnalyticsTaskEvent,
   type AppState,
   type BoardInitResult,
+  type CacheHealthResult,
   type CoachingCardData,
   type DashboardData,
   type FileReadResult,
@@ -139,7 +140,10 @@ const api = {
     ipcRenderer.send(IPC.NOTIFY_SEND, { event, text }),
 
   /** Bildirim yapılandırma dosyasını (yoksa oluşturup) yolunu döndürür. */
-  notifyConfig: (): Promise<string> => ipcRenderer.invoke(IPC.NOTIFY_CONFIG)
+  notifyConfig: (): Promise<string> => ipcRenderer.invoke(IPC.NOTIFY_CONFIG),
+
+  cacheHealth: (projectDir: string): Promise<CacheHealthResult> =>
+    ipcRenderer.invoke(IPC.CACHE_HEALTH, projectDir)
 }
 
 export type Api = typeof api
