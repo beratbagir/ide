@@ -2100,3 +2100,72 @@ body {
 .analytics-del {
   color: var(--danger);
 }
+
+/* ── Onboarding turu (B2) ──────────────────────────── */
+
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.tour-card {
+  width: 460px;
+  max-width: calc(100vw - 48px);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 22px 24px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tour-emoji {
+  font-size: 30px;
+}
+
+.tour-card h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tour-card p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.tour-dots {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.tour-dot-active {
+  background: var(--accent);
+}
+
+.tour-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-actions-right {
+  display: flex;
+  gap: 8px;
+}

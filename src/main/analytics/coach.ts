@@ -97,6 +97,15 @@ const COACHING: Record<MetricKey, { title: string; diagnosis: string; tips: stri
       'Dakikalara yayılan çoklu-agent akışlarında paylaşılan sabit bağlam için 1 saatlik TTL düşün.'
     ]
   },
+  adoption: {
+    title: 'Bir süredir ajan çalıştırmadın',
+    diagnosis: 'Son günlerde hiç Claude Code oturumu görünmüyor — takıldığın bir yer varsa başlangıç küçük olabilir.',
+    tips: [
+      'Pano’ya küçük, rutin bir görev ekle (örn. bir README düzeltmesi) ve ▶ ile başlat.',
+      'Prompt kütüphanesindeki şablonlar ilk adımı kolaylaştırır.',
+      'Bu hatırlatma analytics-config.json → adoptionReminderDays ile kapatılabilir (0).'
+    ]
+  },
   budget: {
     title: 'Haftalık bütçene yaklaşıyorsun',
     diagnosis: 'Bu haftaki tahmini harcaman, kendi koyduğun limite yaklaştı.',
@@ -133,6 +142,7 @@ export class Coach {
     const cfg = this.cfg()
     const userId = cfg.identity.userId
     this.checkBudget(cfg, userId)
+    this.checkAdoption(cfg, userId)
     for (const key of Object.keys(cfg.rules) as RuleMetricKey[]) {
       const rule = cfg.rules[key]
       if (!rule.enabled) continue
@@ -175,6 +185,39 @@ export class Coach {
       baseline: cfg.budget.warnRatio,
       team_median: null,
       unit: 'ratio',
+      created_at: Date.now()
+    })
+  }
+
+  /**
+   * B2 — benimseme hatırlatması: daha önce kullanan biri N gündür hiç
+   * oturum açmadıysa nazik bir kart. Hiç kullanmamışa gösterilmez
+   * (onboarding turu onun için var); ton yardım, gözetim değil.
+   */
+  private checkAdoption(cfg: AnalyticsConfig, userId: string): void {
+    const days = cfg.adoptionReminderDays
+    if (!days || days <= 0) return
+    const row = this.db.get<{ last: string | null }>(
+      `SELECT MAX(day) AS last FROM daily WHERE user_id = ? AND sessions > 0`,
+      [userId]
+    )
+    if (!row?.last) return // hiç kullanım yok — hatırlatma değil, tur devrede
+    if (row.last >= daysAgo(days)) return
+    if (this.db.hasOpenCard(userId, 'adoption')) return
+    const lastCard = this.db.lastCardAt(userId, 'adoption')
+    if (lastCard !== null && Date.now() - lastCard < cfg.coachingCooldownHours * 3600_000) return
+
+    const c = COACHING.adoption
+    this.db.insertCard({
+      id: randomUUID(),
+      user_id: userId,
+      metric: 'adoption',
+      diagnosis: `${c.diagnosis} (son kullanım: ${row.last})`,
+      tips: JSON.stringify(c.tips),
+      value: 0,
+      baseline: null,
+      team_median: null,
+      unit: 'count',
       created_at: Date.now()
     })
   }
