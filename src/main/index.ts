@@ -10,6 +10,7 @@ import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } fro
 import { ensurePolicyFile, policyView } from './qualitygate'
 import { listPrompts, seedPrompts } from './prompts'
 import { listRecipes } from './recipes'
+import { ensureNotifyConfigFile, sendNotification, type NotifyEvent } from './notify'
 import {
   IPC,
   type AnalyticsTaskEvent,
@@ -201,6 +202,14 @@ app.whenReady().then(() => {
   )
   ipcMain.handle(IPC.REVIEW_RUN, async (_e, args: ReviewArgs) => {
     const res = await runReview(args)
+    if (res.ok && res.review?.gate?.ran && !res.review.gate.ok) {
+      const failed = res.review.gate.checks.filter((c) => !c.ok).map((c) => c.name)
+      sendNotification(
+        app.getPath('userData'),
+        'gate_failed',
+        `🛡✗ Kalite kapısı düştü: "${args.title}" — başarısız: ${failed.join(', ')}`
+      )
+    }
     analytics?.audit('review', {
       title: args.title,
       worktree: args.worktreePath,
@@ -218,6 +227,13 @@ app.whenReady().then(() => {
       { projectDir, branch, taskId }: { projectDir: string; branch: string; taskId?: string }
     ) => {
       const res = await mergeTaskBranch(projectDir, branch, taskId)
+      if (res.ok) {
+        sendNotification(
+          app.getPath('userData'),
+          'task_done',
+          `✅ Görev birleşti: ${branch} (+${res.insertions ?? 0}/−${res.deletions ?? 0}, ${res.files ?? 0} dosya)`
+        )
+      }
       analytics?.audit('merge', {
         branch,
         taskId: taskId ?? '',
@@ -249,6 +265,12 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.PROMPTS_LIST, (_e, projectDir: string) => listPrompts(projectDir))
   ipcMain.handle(IPC.PROMPTS_SEED, (_e, projectDir: string) => seedPrompts(projectDir))
   ipcMain.handle(IPC.RECIPES_LIST, (_e, projectDir: string) => listRecipes(projectDir))
+
+  // B4 — bildirimler: renderer olay yollar, süzme/gönderme main'de.
+  ipcMain.on(IPC.NOTIFY_SEND, (_e, { event, text }: { event: NotifyEvent; text: string }) =>
+    sendNotification(app.getPath('userData'), event, text)
+  )
+  ipcMain.handle(IPC.NOTIFY_CONFIG, () => ensureNotifyConfigFile(app.getPath('userData')))
 
   ipcMain.handle(IPC.ANALYTICS_DASHBOARD, () => analytics?.dashboard())
   ipcMain.handle(IPC.ANALYTICS_CARDS, () => analytics?.cards() ?? [])
