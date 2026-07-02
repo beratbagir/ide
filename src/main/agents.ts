@@ -3,8 +3,9 @@ import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { promises as fsp } from 'fs'
 import { basename, dirname, join } from 'path'
+import { ciGateCheck } from './cihost'
 import { gitInfo } from './git'
-import { gateSummaryForPrompt, runQualityGate } from './qualitygate'
+import { gateSummaryForPrompt, loadPolicy, runQualityGate } from './qualitygate'
 import type {
   BoardInitResult,
   MergeResult,
@@ -200,6 +201,8 @@ export interface ReviewArgs {
   title: string
   description: string
   ownedFiles?: string[]
+  /** Görevin dalı — D2 CI kapısı için (politikada ciGate açıksa). */
+  branch?: string
 }
 
 export async function runReview(args: ReviewArgs): Promise<ReviewRunResult> {
@@ -246,6 +249,23 @@ export async function runReview(args: ReviewArgs): Promise<ReviewRunResult> {
     // A1 — Otomatik kalite kapısı: Reviewer'dan ÖNCE objektif kontroller.
     // Sonuçlar hem Reviewer'a girdi olur hem de kapı düşerse onayı bloke eder.
     const gate = await runQualityGate(wt, args.projectDir)
+
+    // D2 — CI kapısı: politika ciGate açıksa gerçek CI sinyali de dahil olur.
+    if (args.branch) {
+      try {
+        const policy = await loadPolicy(args.projectDir)
+        if (policy?.ciGate) {
+          const ci = await ciGateCheck(args.projectDir, args.branch)
+          if (ci) {
+            gate.checks.push({ name: 'ci', cmd: 'gh pr checks', ok: ci.ok, output: ci.output, ms: 0 })
+            gate.ran = true
+            gate.ok = gate.checks.every((c) => c.ok)
+          }
+        }
+      } catch {
+        /* CI okunamazsa kapı yerel kontrollerle karar verir */
+      }
+    }
 
     const prompt = `Sen bir kod inceleme (REVIEWER) ajanısın. Aşağıdaki görev için bu
 worktree'de yapılan değişiklikleri incele. Gerekirse dosyaları da okuyabilirsin.

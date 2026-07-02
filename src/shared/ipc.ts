@@ -31,6 +31,8 @@ export const IPC = {
   PROMPTS_SEED: 'prompts:seed',
   RECIPES_LIST: 'recipes:list',
   DLOG_INIT: 'dlog:init',
+  CI_STATUS: 'ci:status',
+  PR_CREATE: 'ci:prCreate',
   NOTIFY_SEND: 'notify:send',
   NOTIFY_CONFIG: 'notify:config',
   ANALYTICS_DASHBOARD: 'analytics:dashboard',
@@ -288,6 +290,23 @@ export interface ProjectPolicyView {
   /** Tanımlı kalite kontrolü adları (A1). */
   checkNames: string[]
   modelPolicy: ModelPolicy | null
+}
+
+// ── Git host + CI (D2) ──────────────────────────────
+
+/** Dalın PR + CI durumu (gh CLI üzerinden; yoksa available=false). */
+export interface CiStatus {
+  available: boolean
+  reason?: string
+  pr: { number: number; url: string; state: string } | null
+  checksSummary: 'none' | 'pending' | 'success' | 'failure'
+  checks: { name: string; state: 'pending' | 'success' | 'failure' }[]
+}
+
+export interface PrCreateResult {
+  ok: boolean
+  url?: string
+  error?: string
 }
 
 // ── Görev tarifleri (B3) ────────────────────────────

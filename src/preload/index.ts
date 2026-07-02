@@ -6,6 +6,7 @@ import {
   type AppState,
   type BoardInitResult,
   type CacheHealthResult,
+  type CiStatus,
   type CoachingCardData,
   type DashboardData,
   type FileReadResult,
@@ -16,6 +17,7 @@ import {
   type PtyDataPayload,
   type PtyExitPayload,
   type MergeResult,
+  type PrCreateResult,
   type ProjectPolicyView,
   type PromptTemplate,
   type Recipe,
@@ -32,6 +34,7 @@ interface ReviewRunArgs {
   title: string
   description: string
   ownedFiles?: string[]
+  branch?: string
 }
 
 const api = {
@@ -147,7 +150,18 @@ const api = {
   notifyConfig: (): Promise<string> => ipcRenderer.invoke(IPC.NOTIFY_CONFIG),
 
   cacheHealth: (projectDir: string): Promise<CacheHealthResult> =>
-    ipcRenderer.invoke(IPC.CACHE_HEALTH, projectDir)
+    ipcRenderer.invoke(IPC.CACHE_HEALTH, projectDir),
+
+  ciStatus: (projectDir: string, branch: string): Promise<CiStatus> =>
+    ipcRenderer.invoke(IPC.CI_STATUS, { projectDir, branch }),
+
+  prCreate: (
+    projectDir: string,
+    branch: string,
+    title: string,
+    body: string
+  ): Promise<PrCreateResult> =>
+    ipcRenderer.invoke(IPC.PR_CREATE, { projectDir, branch, title, body })
 }
 
 export type Api = typeof api

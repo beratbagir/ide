@@ -34,6 +34,8 @@ export interface ProjectPolicy {
   modelPolicy?: ModelPolicy
   /** "Tanımı bitmiş" (DoD) kuralları (A2) — diff üzerinde yerleşik kontroller. */
   dod?: DodRules
+  /** D2 — dalın PR'ında BAŞARISIZ CI varsa kapıyı düşür (gh CLI gerekir). */
+  ciGate?: boolean
   [key: string]: unknown
 }
 
