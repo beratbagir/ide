@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import { writeFileSync } from 'fs'
 import { join } from 'path'
 import type {
   AnalyticsInfo,
@@ -119,6 +120,13 @@ export class AnalyticsService {
     if (t?.taskId) {
       attrs.push(`workspace.task_id=${safe(t.taskId)}`)
       if (t.taskType) this.taskTypes.set(t.taskId, t.taskType)
+      // C3 — kim, hangi model, hangi görevi çalıştırdı.
+      this.audit('agent_spawn', {
+        taskId: t.taskId,
+        taskType: t.taskType ?? '',
+        project: t.project ?? '',
+        model: t.model ?? '(varsayılan)'
+      })
     }
     // Aynı kaynak nitelikli iki paralel panel, kümülatif akışları
     // karıştırmasın diye panel başına ayırt edici nitelik eklenir
@@ -261,6 +269,11 @@ export class AnalyticsService {
 
   handleTaskEvent(ev: AnalyticsTaskEvent): void {
     const userId = this.config.identity.userId
+    this.audit(`task_${ev.event}`, {
+      taskId: ev.taskId,
+      taskType: ev.taskType ?? this.taskTypes.get(ev.taskId) ?? '',
+      project: ev.project ?? ''
+    })
     try {
       switch (ev.event) {
         case 'start':
@@ -283,6 +296,41 @@ export class AnalyticsService {
     } catch (e) {
       console.error('[analytics] görev olayı yazılamadı:', e)
     }
+  }
+
+  /**
+   * C3 — denetim izi: önemli eylemleri append-only kaydeder. Silme/güncelleme
+   * API'si bilinçli olarak yok. detail'e prompt içeriği YAZILMAZ.
+   */
+  audit(action: string, detail: Record<string, unknown> = {}): void {
+    try {
+      this.db.run(`INSERT INTO audit_log (ts, user_id, action, detail) VALUES (?, ?, ?, ?)`, [
+        Date.now(),
+        this.config.identity.userId,
+        action,
+        JSON.stringify(detail)
+      ])
+    } catch (e) {
+      console.error('[analytics] denetim kaydı yazılamadı:', e)
+    }
+  }
+
+  /** Denetim izini JSONL olarak dışa aktarır; kayıt sayısını döndürür. */
+  exportAudit(toFile: string): number {
+    const rows = this.db.all<{ id: number; ts: number; user_id: string; action: string; detail: string }>(
+      `SELECT * FROM audit_log ORDER BY id`
+    )
+    const lines = rows.map((r) =>
+      JSON.stringify({
+        id: r.id,
+        ts: new Date(r.ts).toISOString(),
+        user: r.user_id,
+        action: r.action,
+        detail: JSON.parse(r.detail)
+      })
+    )
+    writeFileSync(toFile, lines.join('\n') + (lines.length ? '\n' : ''), 'utf8')
+    return rows.length
   }
 
   /** A3 — etiketli merge'in izlenebilirlik kaydı. */

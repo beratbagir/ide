@@ -245,6 +245,18 @@ export function AnalyticsDashboard({ visible, onOpenConfig }: Props): JSX.Elemen
               ⚙ Eşikler
             </button>
           )}
+          <button
+            className="btn"
+            title="Denetim izini JSONL olarak dışa aktar (C3)"
+            onClick={() =>
+              void window.api.auditExport().then((r) => {
+                if (r.ok) window.alert(`${r.count} kayıt dışa aktarıldı:\n${r.path}`)
+                else if (r.error !== 'İptal edildi.') window.alert(`Dışa aktarma başarısız:\n${r.error}`)
+              })
+            }
+          >
+            🧾 Denetim izi
+          </button>
         </div>
       </header>
 

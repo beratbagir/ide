@@ -183,15 +183,33 @@ app.whenReady().then(() => {
 
   ipcMain.handle(
     IPC.SWARM_PLAN,
-    (_e, { projectDir, prompt }: { projectDir: string; prompt: string }) =>
-      planSwarm(projectDir, prompt)
+    async (_e, { projectDir, prompt }: { projectDir: string; prompt: string }) => {
+      const res = await planSwarm(projectDir, prompt)
+      analytics?.audit('swarm_plan', {
+        project: projectDir,
+        ok: res.ok,
+        subtasks: res.subtasks?.length ?? 0
+      })
+      return res
+    }
   )
   ipcMain.handle(
     IPC.BOARD_INIT,
     (_e, { projectDir, mission }: { projectDir: string; mission: string }) =>
       initBoard(projectDir, mission)
   )
-  ipcMain.handle(IPC.REVIEW_RUN, (_e, args: ReviewArgs) => runReview(args))
+  ipcMain.handle(IPC.REVIEW_RUN, async (_e, args: ReviewArgs) => {
+    const res = await runReview(args)
+    analytics?.audit('review', {
+      title: args.title,
+      worktree: args.worktreePath,
+      ok: res.ok,
+      approve: res.review?.approve ?? false,
+      gateOk: res.review?.gate?.ok ?? null,
+      violations: res.review?.violations.length ?? 0
+    })
+    return res
+  })
   ipcMain.handle(
     IPC.TASK_MERGE,
     async (
@@ -199,6 +217,13 @@ app.whenReady().then(() => {
       { projectDir, branch, taskId }: { projectDir: string; branch: string; taskId?: string }
     ) => {
       const res = await mergeTaskBranch(projectDir, branch, taskId)
+      analytics?.audit('merge', {
+        branch,
+        taskId: taskId ?? '',
+        ok: res.ok,
+        mergeSha: res.mergeSha ?? '',
+        error: res.ok ? undefined : res.error
+      })
       // A3 — başarılı merge'i görev → commit izlenebilirlik kaydına yaz.
       if (res.ok && res.mergeSha && taskId) {
         analytics?.recordAiChange({
@@ -230,6 +255,23 @@ app.whenReady().then(() => {
     analytics?.handleTaskEvent(ev)
   )
   ipcMain.handle(IPC.ANALYTICS_INFO, () => analytics?.info())
+
+  // C3 — denetim izini JSONL olarak dışa aktar (kaydetme diyaloğuyla).
+  ipcMain.handle(IPC.AUDIT_EXPORT, async () => {
+    if (!analytics) return { ok: false, error: 'Analitik katmanı hazır değil.' }
+    const res = await dialog.showSaveDialog({
+      title: 'Denetim izini dışa aktar',
+      defaultPath: `denetim-izi-${new Date().toISOString().slice(0, 10)}.jsonl`,
+      filters: [{ name: 'JSON Lines', extensions: ['jsonl'] }]
+    })
+    if (res.canceled || !res.filePath) return { ok: false, error: 'İptal edildi.' }
+    try {
+      const count = analytics.exportAudit(res.filePath)
+      return { ok: true, count, path: res.filePath }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
 
   createWindow()
 
