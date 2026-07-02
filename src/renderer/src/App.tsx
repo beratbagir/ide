@@ -7,7 +7,7 @@ import { EditorPanel, type EditorRequest } from './components/EditorPanel'
 import { EditableLabel } from './components/EditableLabel'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { CoachingCards } from './components/CoachingCard'
-import type { Swarm, Task, TaskStatus, TaskType } from '../../shared/ipc'
+import type { ModelPolicy, Swarm, Task, TaskStatus, TaskType } from '../../shared/ipc'
 
 /** Proje = bir klasör. Her proje birden çok çalışma alanı barındırır. */
 interface Project {
@@ -63,11 +63,35 @@ function basename(dir: string): string {
 }
 
 /**
+ * Model yönlendirme (C1): görev için kullanılacak modeli politikaya göre
+ * çözer. 'enforce' → politika kazanır; 'suggest' → açık seçim kazanır,
+ * yoksa öneri yalnızca arayüzde gösterilir (komuta yazılmaz).
+ */
+function resolveModel(
+  policy: ModelPolicy | null,
+  taskType: TaskType | undefined,
+  explicit: string | undefined
+): { model?: string; suggested?: string } {
+  const fromPolicy = policy
+    ? (policy.byTaskType?.[taskType ?? 'feature'] ?? policy.default)
+    : undefined
+  if (policy?.mode === 'enforce' && fromPolicy) return { model: fromPolicy }
+  if (explicit) return { model: explicit }
+  if (policy?.mode === 'suggest' && fromPolicy) return { suggested: fromPolicy }
+  return {}
+}
+
+/** Model adını komut satırı için süz (yalnızca güvenli karakterler). */
+function safeModel(m: string): string {
+  return m.replace(/[^A-Za-z0-9._-]/g, '')
+}
+
+/**
  * Görev metninden, role göre çerçevelenmiş ve PowerShell'de güvenli bir
  * `claude '<prompt>'` komutu üretir. Tek tırnak içinde her şey literaldir;
  * içerideki tek tırnaklar ikilenir.
  */
-function buildClaudeCommand(task: Task): string {
+function buildClaudeCommand(task: Task, model?: string): string {
   let text = `${task.title}${task.description ? ' — ' + task.description : ''}`
 
   if (task.role === 'builder') {
@@ -86,7 +110,8 @@ function buildClaudeCommand(task: Task): string {
   }
 
   const prompt = text.replace(/\r?\n/g, ' ').replace(/'/g, "''")
-  return `claude '${prompt}'`
+  const modelArg = model ? ` --model ${safeModel(model)}` : ''
+  return `claude${modelArg} '${prompt}'`
 }
 
 export default function App(): JSX.Element {
@@ -106,6 +131,7 @@ export default function App(): JSX.Element {
   const [mergingId, setMergingId] = useState<string | null>(null)
   const [planningSwarm, setPlanningSwarm] = useState(false)
   const [editorRequest, setEditorRequest] = useState<EditorRequest | null>(null)
+  const [modelPolicy, setModelPolicy] = useState<ModelPolicy | null>(null)
   const editorSeq = useRef(0)
   const panesRef = useRef<Pane[]>([])
   const activeProjectRef = useRef('')
@@ -252,6 +278,18 @@ export default function App(): JSX.Element {
     const o = overlay[theme] ?? overlay.mocha
     window.api.setTitlebar(o.color, o.symbol)
   }, [theme])
+
+  // Aktif projenin model politikasını yükle (form önerileri için).
+  useEffect(() => {
+    if (!projectDir) return
+    let alive = true
+    void window.api.policyGet(projectDir).then((p) => {
+      if (alive) setModelPolicy(p.modelPolicy)
+    })
+    return () => {
+      alive = false
+    }
+  }, [projectDir, gitRefreshToken])
 
   // ── Paneller ─────────────────────────────────────
 
@@ -489,12 +527,21 @@ export default function App(): JSX.Element {
       }
     }
 
+    // C1 — model yönlendirme: görevin projesindeki politikaya göre çöz.
+    let model: string | undefined
+    try {
+      const policy = (await window.api.policyGet(task.projectDir)).modelPolicy
+      model = resolveModel(policy, task.taskType, task.model).model
+    } catch {
+      model = task.model || undefined
+    }
+
     const pane: Pane = {
       id: crypto.randomUUID(),
       wsId,
       cwd,
       title: task.title,
-      autoCmd: buildClaudeCommand(task),
+      autoCmd: buildClaudeCommand(task, model),
       taskId: task.id,
       taskType: task.taskType
     }
@@ -967,6 +1014,7 @@ export default function App(): JSX.Element {
           <Board
             tasks={tasks}
             defaultDir={projectDir}
+            modelPolicy={modelPolicy}
             canStart={visiblePanes.length < MAX_PANES}
             reviewingId={reviewingId}
             mergingId={mergingId}

@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import type { Task, TaskRole, TaskStatus, TaskType } from '../../../shared/ipc'
+import type { ModelPolicy, Task, TaskRole, TaskStatus, TaskType } from '../../../shared/ipc'
 
 interface Props {
   tasks: Task[]
   defaultDir: string
+  /** Aktif projenin model yönlendirme politikası (C1) — form önerisi için. */
+  modelPolicy: ModelPolicy | null
   canStart: boolean
   reviewingId: string | null
   mergingId: string | null
@@ -44,6 +46,7 @@ function basename(dir: string): string {
 export function Board({
   tasks,
   defaultDir,
+  modelPolicy,
   canStart,
   reviewingId,
   mergingId,
@@ -62,7 +65,14 @@ export function Board({
   const [projectDir, setProjectDir] = useState('')
   const [role, setRole] = useState<TaskRole>('free')
   const [taskType, setTaskType] = useState<TaskType>('feature')
+  const [model, setModel] = useState('')
   const [useWorktree, setUseWorktree] = useState(true)
+
+  /** Politikanın bu görev tipi için önerdiği/zorladığı model. */
+  const policyModel = modelPolicy
+    ? (modelPolicy.byTaskType?.[taskType] ?? modelPolicy.default ?? null)
+    : null
+  const enforced = modelPolicy?.mode === 'enforce' && !!policyModel
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null)
 
   const submit = (): void => {
@@ -76,6 +86,7 @@ export function Board({
       projectDir: projectDir || defaultDir,
       role,
       taskType,
+      model: model || undefined,
       useWorktree,
       status: 'backlog',
       createdAt: now,
@@ -86,6 +97,7 @@ export function Board({
     setProjectDir('')
     setRole('free')
     setTaskType('feature')
+    setModel('')
     setShowForm(false)
   }
 
@@ -166,6 +178,29 @@ export function Board({
                         </option>
                       ))}
                     </select>
+                    <select
+                      className="task-form-select"
+                      value={enforced ? '' : model}
+                      disabled={enforced}
+                      onChange={(e) => setModel(e.target.value)}
+                      title={
+                        enforced
+                          ? `Model politika tarafından zorlanıyor: ${policyModel}`
+                          : 'Ajan modeli — boş bırakılırsa varsayılan (ya da politika önerisi)'
+                      }
+                    >
+                      <option value="">
+                        Model:{' '}
+                        {enforced
+                          ? `${policyModel} (politika)`
+                          : policyModel
+                            ? `otomatik — öneri: ${policyModel}`
+                            : 'otomatik'}
+                      </option>
+                      <option value="haiku">Haiku (hızlı/ucuz)</option>
+                      <option value="sonnet">Sonnet (dengeli)</option>
+                      <option value="opus">Opus (zor muhakeme)</option>
+                    </select>
                     <label
                       className="task-form-check"
                       title="Görev, izole bir git worktree'de (task/<dal>) çalışır — ajanlar birbirinin dosyasına dokunamaz"
@@ -226,6 +261,11 @@ export function Board({
                       {task.taskType && (
                         <span className="chip" title="Görev tipi">
                           {TASK_TYPE_LABEL[task.taskType]}
+                        </span>
+                      )}
+                      {task.model && (
+                        <span className="chip" title="Seçilen model">
+                          ⚙ {task.model}
                         </span>
                       )}
                       {task.ownedFiles && task.ownedFiles.length > 0 && (
