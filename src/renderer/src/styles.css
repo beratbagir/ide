@@ -1067,6 +1067,56 @@ body {
   border-top: 1px solid var(--border);
 }
 
+/* Ortak bülten panosu */
+
+.swarm-boardpanel {
+  display: flex;
+  flex-direction: column;
+  height: 220px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.swarm-boardpanel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.swarm-boardpanel-head .project-path {
+  flex: 1;
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.swarm-boardpanel-body {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 12px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.swarm-boardpanel-input {
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
 /* Komut çubuğu */
 
 .swarm-cmdbar {

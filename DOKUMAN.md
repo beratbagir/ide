@@ -129,6 +129,14 @@ Tek genel amaçlı bir asistan yerine, rol tabanlı bir ekip.
    tasarımca imkânsız. Her görev, dokunduğu dosyaların tek sahibidir.
 2. **İnceleme kapısı:** Hiçbir görev, Reviewer onayı olmadan birleşmez.
 
+**Ajanlar arası iletişim — ortak bülten panosu:** Ajanlar birbirleriyle
+doğrudan konuşmaz; tek kanal, worktree'lerin DIŞINDA duran ortak dosyadır:
+`<repo>.workspace/swarm-panosu.md`. Swarm planlanırken oluşturulur, her
+ajanın başlangıç talimatına yolu işlenir (işe başlamadan oku; ortak
+kararlarını/bulgularını sonuna ekle; ara ara tekrar oku). Dosya sahipliği
+kuralından muaftır. Swarm sekmesindeki "📋 Pano" paneli içeriği canlı
+gösterir; insan da not ekleyebilir.
+
 Tipik akış: `prompt → coordinator böler → builder'lar paralel yazar (worktree) →
 reviewer inceler → merge`.
 

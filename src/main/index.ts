@@ -5,7 +5,7 @@ import os from 'os'
 import { PtyManager } from './ptyManager'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
-import { mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
+import { initBoard, mergeTaskBranch, planSwarm, runReview, type ReviewArgs } from './agents'
 import {
   IPC,
   type AppState,
@@ -155,6 +155,11 @@ app.whenReady().then(() => {
     IPC.SWARM_PLAN,
     (_e, { projectDir, prompt }: { projectDir: string; prompt: string }) =>
       planSwarm(projectDir, prompt)
+  )
+  ipcMain.handle(
+    IPC.BOARD_INIT,
+    (_e, { projectDir, mission }: { projectDir: string; mission: string }) =>
+      initBoard(projectDir, mission)
   )
   ipcMain.handle(IPC.REVIEW_RUN, (_e, args: ReviewArgs) => runReview(args))
   ipcMain.handle(

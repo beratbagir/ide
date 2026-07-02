@@ -1,8 +1,11 @@
 import { spawn } from 'child_process'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
+import { promises as fsp } from 'fs'
+import { basename, dirname, join } from 'path'
 import { gitInfo } from './git'
 import type {
+  BoardInitResult,
   MergeResult,
   ReviewRunResult,
   SwarmPlanResult,
@@ -112,6 +115,42 @@ export async function planSwarm(projectDir: string, prompt: string): Promise<Swa
       }
     })
     return { ok: true, subtasks }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+// ── Ortak bülten panosu ─────────────────────────────
+
+/**
+ * Swarm ajanlarının ortak bülten panosu dosyasını hazırlar.
+ * Worktree'lerin DIŞINDA, depo yanındaki `<repo>.workspace/` klasöründe
+ * durur — böylece izole çalışan tüm ajanlar aynı dosyayı görür.
+ */
+export async function initBoard(projectDir: string, mission: string): Promise<BoardInitResult> {
+  try {
+    const info = await gitInfo(projectDir)
+    const root = info.isRepo && info.root ? info.root : projectDir
+    const base = join(dirname(root), `${basename(root)}.workspace`)
+    await fsp.mkdir(base, { recursive: true })
+    const path = join(base, 'swarm-panosu.md')
+
+    const stamp = new Date().toLocaleString('tr-TR')
+    const section = `\n\n---\n\n## Misyon (${stamp})\n\n${mission}\n\n### Notlar\n`
+    try {
+      await fsp.access(path)
+      // Dosya varsa yeni misyon bölümü ekle — geçmiş korunur.
+      await fsp.appendFile(path, section, 'utf8')
+    } catch {
+      const header =
+        '# Swarm Panosu\n\n' +
+        'Bu dosya swarm ajanlarının ortak bülten panosudur. Ajanlar diğerlerini\n' +
+        'ilgilendiren kararlarını ve bulgularını buraya ekler; işe başlamadan ve\n' +
+        'çalışırken ara ara okurlar. Dosya sahipliği kuralından muaftır.\n' +
+        section
+      await fsp.writeFile(path, header, 'utf8')
+    }
+    return { ok: true, path }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

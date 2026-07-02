@@ -17,6 +17,7 @@ export const IPC = {
   WT_ADD: 'git:worktreeAdd',
   WT_REMOVE: 'git:worktreeRemove',
   SWARM_PLAN: 'swarm:plan',
+  BOARD_INIT: 'swarm:boardInit',
   REVIEW_RUN: 'review:run',
   TASK_MERGE: 'git:mergeTask',
   FS_READ: 'fs:read',
@@ -80,6 +81,8 @@ export interface Task {
   ownedFiles?: string[]
   /** Coordinator tarafından üretildiyse ait olduğu swarm kimliği. */
   swarmId?: string
+  /** Ajanlar arası ortak bülten panosu dosyası (worktree'lerin dışında). */
+  boardPath?: string
   /** Son inceleme sonucu. */
   review?: ReviewResult
 }
@@ -90,6 +93,14 @@ export interface Swarm {
   mission: string
   projectDir: string
   createdAt: number
+  /** Ajanlar arası ortak bülten panosu dosyası. */
+  boardPath?: string
+}
+
+export interface BoardInitResult {
+  ok: boolean
+  path?: string
+  error?: string
 }
 
 // ── Oturum kalıcılığı ───────────────────────────────

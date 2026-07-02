@@ -75,6 +75,11 @@ function buildClaudeCommand(task: Task): string {
     text = `Rolün: SCOUT. SALT-OKUNUR keşif/araştırma yap — hiçbir dosyayı değiştirme, hiçbir komutla durum bozma. Sonunda bulgularını madde madde raporla. Görev: ${text}`
   }
 
+  // Ortak bülten panosu — ajanlar arası iletişimin tek kanalı.
+  if (task.boardPath) {
+    text += ` ORTAK PANO: ${task.boardPath} — bu dosya, swarm'daki diğer ajanlarla ortak bülten panonuzdur ve worktree'nin dışındadır. İşe başlamadan önce oku; diğerlerini ilgilendiren kararlarını (arayüzler, adlandırmalar, varsayımlar) ve önemli bulgularını kendi görev adınla dosyanın SONUNA ekle; çalışırken ara ara tekrar oku. Bu dosya, dosya sahipliği kuralından muaftır.`
+  }
+
   const prompt = text.replace(/\r?\n/g, ' ').replace(/'/g, "''")
   return `claude '${prompt}'`
 }
@@ -493,11 +498,15 @@ export default function App(): JSX.Element {
           return `Koordinatör dosya sahipliği kuralını ihlal etti:\n${conflicts.join('\n')}\nTekrar deneyin.`
         }
 
+        // Ajanlar arası ortak bülten panosunu hazırla (worktree'lerin dışında).
+        const board = await window.api.boardInit(dir, prompt)
+        const boardPath = board.ok ? board.path : undefined
+
         const swarmId = crypto.randomUUID()
         const now = Date.now()
         setSwarms((prev) => [
           ...prev,
-          { id: swarmId, mission: prompt, projectDir: dir, createdAt: now }
+          { id: swarmId, mission: prompt, projectDir: dir, createdAt: now, boardPath }
         ])
         setTasks((prev) => [
           ...prev,
@@ -511,6 +520,7 @@ export default function App(): JSX.Element {
             ownedFiles: st.files,
             useWorktree: true,
             swarmId,
+            boardPath,
             createdAt: now,
             updatedAt: now
           }))

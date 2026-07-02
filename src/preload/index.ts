@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
   type AppState,
+  type BoardInitResult,
   type FileReadResult,
   type FileWriteResult,
   type FsEntry,
@@ -72,6 +73,9 @@ const api = {
 
   swarmPlan: (projectDir: string, prompt: string): Promise<SwarmPlanResult> =>
     ipcRenderer.invoke(IPC.SWARM_PLAN, { projectDir, prompt }),
+
+  boardInit: (projectDir: string, mission: string): Promise<BoardInitResult> =>
+    ipcRenderer.invoke(IPC.BOARD_INIT, { projectDir, mission }),
 
   reviewRun: (args: ReviewRunArgs): Promise<ReviewRunResult> =>
     ipcRenderer.invoke(IPC.REVIEW_RUN, args),

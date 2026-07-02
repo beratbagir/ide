@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Swarm, Task } from '../../../shared/ipc'
 
 interface PaneRef {
@@ -88,6 +88,45 @@ export function SwarmView({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [target, setTarget] = useState<string>('@all')
   const [command, setCommand] = useState('')
+  const [boardOpen, setBoardOpen] = useState(false)
+  const [boardContent, setBoardContent] = useState('')
+  const [note, setNote] = useState('')
+  const boardPreRef = useRef<HTMLPreElement>(null)
+
+  // Pano açıkken içeriği canlı tut (3 sn'de bir oku).
+  const boardPath = swarm?.boardPath
+  useEffect(() => {
+    if (!boardOpen || !boardPath) return
+    let alive = true
+    const load = async (): Promise<void> => {
+      const res = await window.api.fsRead(boardPath)
+      if (alive) setBoardContent(res.ok ? (res.content ?? '') : `[pano okunamadı: ${res.error}]`)
+    }
+    void load()
+    const timer = setInterval(() => void load(), 3000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [boardOpen, boardPath])
+
+  // Yeni içerik gelince en alta kaydır.
+  useEffect(() => {
+    const pre = boardPreRef.current
+    if (pre) pre.scrollTop = pre.scrollHeight
+  }, [boardContent])
+
+  const appendNote = async (): Promise<void> => {
+    const n = note.trim()
+    if (!n || !boardPath) return
+    const res = await window.api.fsRead(boardPath)
+    const current = res.ok ? (res.content ?? '') : ''
+    const stamp = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+    await window.api.fsWrite(boardPath, `${current}\n- **İnsan** (${stamp}): ${n}`)
+    setNote('')
+    const fresh = await window.api.fsRead(boardPath)
+    if (fresh.ok) setBoardContent(fresh.content ?? '')
+  }
 
   const paneIds = useMemo(() => new Set(panes.map((p) => p.id)), [panes])
 
@@ -202,6 +241,15 @@ export function SwarmView({
               onClick={onStartAll}
             >
               ▶ Sıradakileri başlat ({backlogCount})
+            </button>
+          )}
+          {swarm.boardPath && (
+            <button
+              className={`btn${boardOpen ? ' btn-toggled' : ''}`}
+              title="Ajanlar arası ortak bülten panosu"
+              onClick={() => setBoardOpen((v) => !v)}
+            >
+              📋 Pano
             </button>
           )}
           <button className="btn" onClick={() => setComposer(true)}>
@@ -368,6 +416,36 @@ export function SwarmView({
           </aside>
         )}
       </div>
+
+      {/* Ortak bülten panosu — ajanlar arası iletişim kanalı */}
+      {boardOpen && swarm.boardPath && (
+        <div className="swarm-boardpanel">
+          <header className="swarm-boardpanel-head">
+            <span>📋 Swarm Panosu</span>
+            <span className="project-path" title={swarm.boardPath}>
+              {swarm.boardPath}
+            </span>
+            <button className="icon-btn" onClick={() => setBoardOpen(false)}>
+              ✕
+            </button>
+          </header>
+          <pre className="swarm-boardpanel-body" ref={boardPreRef}>
+            {boardContent || '(pano boş)'}
+          </pre>
+          <div className="swarm-boardpanel-input">
+            <input
+              className="swarm-cmd-input"
+              placeholder="Panoya not ekle (ajanlar da okur)…"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && void appendNote()}
+            />
+            <button className="btn btn-primary" disabled={!note.trim()} onClick={() => void appendNote()}>
+              Ekle
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Komut çubuğu — çalışan ajanlara talimat gönder */}
       <footer className="swarm-cmdbar">
