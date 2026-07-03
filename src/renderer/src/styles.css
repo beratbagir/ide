@@ -2291,3 +2291,486 @@ body {
   color: var(--text);
   line-height: 1.4;
 }
+
+/* ═══════════════════════════════════════════════════
+   V2 — Canlandırma katmanı
+   Şikâyet: "çok sıkışık, çok sade, cansız."
+   Reçete: nefes payı (daha geniş boşluklar), derinlik
+   (katmanlı arka plan ışımaları, degrade yüzeyler,
+   gölgeler), renk (durum renkli kanban, ikincil vurgu),
+   ve hayat (hover kalkışları, geçişler, nabız).
+   Yapıyı değiştirmez — önceki kuralların üstüne biner.
+   ═══════════════════════════════════════════════════ */
+
+/* İkincil vurgu rengi — degradelerde amber'in eşi */
+:root,
+body[data-theme='mocha'] {
+  --accent-2: #c792ea;
+  --lift-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.55);
+}
+
+body[data-theme='latte'] {
+  --accent-2: #8839ef;
+  --lift-shadow: 0 10px 24px -10px rgba(76, 79, 105, 0.3);
+}
+
+body[data-theme='nord'] {
+  --accent-2: #b48ead;
+  --lift-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
+}
+
+/* Atmosfer: köşelerden sızan iki renkli ışıma */
+.app {
+  background:
+    radial-gradient(
+      1100px 700px at 88% -12%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 650px at -8% 112%,
+      color-mix(in srgb, var(--accent-2) 7%, transparent),
+      transparent 60%
+    ),
+    var(--bg);
+}
+
+/* Kaydırma çubuğu canlanır */
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface-3));
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* ── Üst çubuk: cam + marka degradesi ─────────────── */
+
+.toolbar {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface-2) 92%, var(--accent)),
+    var(--surface)
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.brand {
+  font-size: 14px;
+  letter-spacing: 0.3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.brand::before {
+  content: '⚡ ';
+  -webkit-text-fill-color: var(--accent);
+}
+
+/* Sekmeler: aktif sekme degrade hap + ışıma */
+.tabs {
+  border-radius: 11px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.tab {
+  padding: 5px 15px;
+  border-radius: 8px;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.tab-active {
+  background: linear-gradient(
+    135deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 55%, var(--accent-2))
+  );
+  color: var(--on-accent);
+  box-shadow: 0 2px 12px -3px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+/* ── Düğmeler: kalkış + degrade birincil ──────────── */
+
+.btn {
+  border-radius: 9px;
+  transition:
+    border-color 0.13s ease,
+    background 0.13s ease,
+    box-shadow 0.13s ease,
+    transform 0.13s ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn-primary {
+  background: linear-gradient(
+    135deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 60%, var(--accent-2))
+  );
+  border-color: transparent;
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 4px 16px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+  filter: brightness(1.06);
+}
+
+.icon-btn {
+  border-radius: 7px;
+  transition:
+    color 0.13s ease,
+    background 0.13s ease,
+    border-color 0.13s ease;
+}
+
+/* ── Çalışma alanı şeridi ─────────────────────────── */
+
+.ws-strip {
+  padding: 7px 14px;
+  gap: 6px;
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+}
+
+.ws-tab {
+  padding: 4px 8px 4px 13px;
+  border-radius: 9px;
+}
+
+.ws-tab-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  box-shadow: 0 0 10px -4px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* ── Kenar çubuğu: başlık işaretleri + renkli proje rozetleri ── */
+
+.sidebar {
+  width: 264px;
+}
+
+.sidebar-header {
+  padding: 11px 12px 7px;
+}
+
+.sidebar-header > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 7px;
+  vertical-align: -1px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+}
+
+.prj-row {
+  padding: 6px 8px;
+  border-radius: 9px;
+  transition:
+    background 0.13s ease,
+    transform 0.13s ease;
+}
+
+.prj-row:hover {
+  transform: translateX(2px);
+}
+
+.prj-row-active {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 10%, var(--surface-2)),
+    var(--surface-2)
+  );
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-strong));
+}
+
+.prj-icon {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.prj-icon-0 {
+  background: #8fd69426;
+}
+.prj-icon-1 {
+  background: #e0a44e26;
+}
+.prj-icon-2 {
+  background: #b48ead26;
+}
+.prj-icon-3 {
+  background: #7fb4f226;
+}
+
+.prj-ws-row {
+  padding: 4px 8px 4px 30px;
+  border-radius: 8px;
+  transition: background 0.13s ease;
+}
+
+.prj-ws-active {
+  background: var(--accent-soft);
+}
+
+.tree-row {
+  padding: 3.5px 8px;
+  transition: background 0.12s ease;
+}
+
+.git-wt,
+.policy-body {
+  border-radius: 9px;
+}
+
+.git-wt {
+  padding: 5px 5px 5px 9px;
+  transition: border-color 0.13s ease;
+}
+
+.git-wt:hover {
+  border-color: var(--border-strong);
+}
+
+/* ── Terminal panelleri: derinlik + canlı odak ─────── */
+
+.grid {
+  gap: 14px;
+  padding: 14px;
+}
+
+.pane {
+  border-radius: 15px;
+  box-shadow: 0 6px 20px -12px rgba(0, 0, 0, 0.5);
+}
+
+.pane-header {
+  height: 36px;
+  padding: 0 10px;
+  background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
+}
+
+.pane-title::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: 1px;
+  background: var(--text-dim);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pane-focused .pane-title::before {
+  background: var(--ok);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 70%, transparent);
+}
+
+.pane-focused {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border-focus));
+  box-shadow:
+    0 0 0 1px var(--accent-soft),
+    0 0 30px -6px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 6px 20px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* ── Kanban: durum renkli sütunlar + kart kalkışı ──── */
+
+.board {
+  gap: 14px;
+  padding: 16px;
+  animation: view-in 0.28s ease;
+}
+
+/* Sütun sırası: Sırada · Devam · İnceleme · Bitti */
+.board .column:nth-child(1) {
+  --col: var(--accent-2);
+}
+.board .column:nth-child(2) {
+  --col: var(--accent);
+}
+.board .column:nth-child(3) {
+  --col: var(--warn);
+}
+.board .column:nth-child(4) {
+  --col: var(--ok);
+}
+
+.column {
+  border-radius: 15px;
+  border-top: 2px solid color-mix(in srgb, var(--col, var(--border)) 65%, transparent);
+  box-shadow: 0 6px 20px -14px rgba(0, 0, 0, 0.45);
+}
+
+.column-header {
+  padding: 11px 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--col, var(--surface-2)) 9%, var(--surface-2)),
+    var(--surface-2)
+  );
+}
+
+.column-header > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: 0;
+  background: var(--col, var(--text-dim));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--col, transparent) 55%, transparent);
+}
+
+.column-count {
+  background: color-mix(in srgb, var(--col, var(--accent)) 16%, transparent);
+  color: color-mix(in srgb, var(--col, var(--accent)) 85%, var(--text));
+}
+
+.column-cards {
+  padding: 10px;
+  gap: 10px;
+}
+
+.card {
+  border-radius: 12px;
+  padding: 11px 13px;
+  box-shadow: 0 2px 8px -5px rgba(0, 0, 0, 0.4);
+  transition:
+    border-color 0.14s ease,
+    transform 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--col, var(--accent)) 40%, var(--border-strong));
+  box-shadow: var(--lift-shadow);
+}
+
+.chip {
+  padding: 2px 9px;
+  border-radius: 10px;
+}
+
+/* ── Verimlilik panosu: kart kalkışı + canlı başlık ── */
+
+.analytics {
+  padding: 22px 26px 32px;
+  gap: 18px;
+  animation: view-in 0.28s ease;
+}
+
+.analytics-head h2 {
+  font-size: 19px;
+  background: linear-gradient(90deg, var(--text), color-mix(in srgb, var(--text) 55%, var(--accent)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.tile {
+  border-radius: 13px;
+  padding: 14px 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 94%, var(--accent)),
+    var(--surface)
+  );
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--lift-shadow);
+}
+
+.tile-value {
+  font-size: 24px;
+}
+
+.trend-chart,
+.analytics-table,
+.health-item {
+  border-radius: 13px;
+}
+
+.analytics-opportunity {
+  border-radius: 13px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 14%, transparent),
+    color-mix(in srgb, var(--accent-2) 8%, transparent)
+  );
+  box-shadow: 0 4px 18px -8px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* ── Koçluk kartı: nefes + ışıma ───────────────────── */
+
+.coach-card {
+  border-radius: 13px;
+  padding: 14px 16px;
+  box-shadow:
+    var(--shadow),
+    0 0 24px -10px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ── Formlar: odak ışıması ─────────────────────────── */
+
+.task-form input:focus,
+.task-form textarea:focus,
+.recipe-form input:focus,
+.editable-input {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.task-form,
+.recipe-form {
+  border-radius: 12px;
+  padding: 11px;
+  gap: 8px;
+}
+
+/* ── Swarm: çalışan düğüm nabzı ────────────────────── */
+
+.swarm-dot-running {
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Görünüm geçişi — sekmeler arası yumuşak giriş */
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
