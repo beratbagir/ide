@@ -38,6 +38,9 @@ interface ReviewRunArgs {
 }
 
 const api = {
+  /** İşletim sistemi — pencere kontrol boşlukları platforma göre ayarlanır. */
+  platform: process.platform as string,
+
   ptyCreate: (opts: PtyCreateOptions): Promise<void> =>
     ipcRenderer.invoke(IPC.PTY_CREATE, opts),
 

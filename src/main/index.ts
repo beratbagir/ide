@@ -61,8 +61,12 @@ function createWindow(): void {
     title: 'Agent Workspace',
     backgroundColor: '#0d0d12',
     // Yerel başlık çubuğu yok — pencere kontrolleri uygulama çubuğuna gömülür.
+    // Windows: sağ üstte overlay; macOS: soldaki trafik ışıkları 45px'lik
+    // çubuğa dikey ortalanır (soldaki içerik CSS'te platforma göre kayar).
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#1a1a23', symbolColor: '#e8e8ef', height: 45 },
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 14, y: 14 } }
+      : { titleBarOverlay: { color: '#1a1a23', symbolColor: '#e8e8ef', height: 45 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false

@@ -3123,3 +3123,20 @@ body {
 .sidebar-git {
   flex-shrink: 0;
 }
+
+/* ── Pencere kontrolleri: platforma duyarlı boşluk ──
+   macOS: trafik ışıkları SOL üstte → üst barın solunda pay bırak.
+   Windows: overlay SAĞ üstte → sağda pay bırak.
+   Linux: gömülü kontrol yok → standart iç boşluk. */
+
+.toolbar {
+  padding: 0 12px;
+}
+
+body[data-platform='darwin'] .toolbar {
+  padding-left: 78px;
+}
+
+body[data-platform='win32'] .toolbar {
+  padding-right: 145px;
+}
