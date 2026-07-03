@@ -340,15 +340,24 @@ export class GraphService {
   async status(projectDir: string): Promise<GraphStatus> {
     const det = await this.detect()
     const cfg = this.config()
+    // Grafın varlık ölçütü graph.json'dur; graph.html >5000 düğümde
+    // graphify tarafından bilerek atlanır ("too large for HTML viz").
     const htmlPath = join(this.outDir(projectDir), 'graph.html')
     let built = false
+    let hasHtml = false
     let lastBuildAt: number | null = null
     try {
-      const st = await fsp.stat(htmlPath)
+      const st = await fsp.stat(join(this.outDir(projectDir), 'graph.json'))
       built = true
       lastBuildAt = st.mtimeMs
     } catch {
       /* henüz kurulmadı */
+    }
+    try {
+      await fsp.access(htmlPath)
+      hasHtml = true
+    } catch {
+      /* görselleştirme yok (büyük graf ya da eski kurulum) */
     }
     let mcpConfigured = false
     try {
@@ -365,9 +374,10 @@ export class GraphService {
       pinnedVersion: cfg.pinnedVersion,
       building: this.builds.has(projectDir),
       built,
+      hasHtml,
       lastBuildAt,
-      htmlPath: built ? htmlPath : null,
-      frameUrl: built
+      htmlPath: hasHtml ? htmlPath : null,
+      frameUrl: hasHtml
         ? `${GRAPH_SCHEME}://out/${Buffer.from(projectDir, 'utf8').toString('base64url')}/graph.html`
         : null,
       mcpConfigured,
@@ -392,7 +402,11 @@ export class GraphService {
    * hem artımlı güncellemeyi yapar — yalnızca kod, yerel AST, token SIFIR.
    * (Doküman/PDF çıkarımı ajan içindeki /graphify becerisiyle, opt-in.)
    */
-  async build(projectDir: string, _update: boolean): Promise<{ ok: boolean; error?: string }> {
+  async build(
+    projectDir: string,
+    _update: boolean,
+    forceViz = false
+  ): Promise<{ ok: boolean; error?: string }> {
     if (this.builds.has(projectDir)) return { ok: false, error: 'Bu projede kurulum zaten sürüyor.' }
     const det = await this.detect()
     const bin = await this.resolveBin()
@@ -403,7 +417,9 @@ export class GraphService {
     const proc = spawn(bin, args, {
       cwd: projectDir,
       windowsHide: true,
-      env: process.env
+      // forceViz: graphify >5000 düğümde graph.html'i atlar; kullanıcı
+      // isterse sınır yükseltilir (büyük graf tarayıcıda yavaş olabilir).
+      env: forceViz ? { ...process.env, GRAPHIFY_VIZ_NODE_LIMIT: '50000' } : process.env
     })
     this.builds.set(projectDir, { proc, startedAt: Date.now() })
     this.progress(projectDir, `$ graphify ${args.join(' ')}`)
@@ -492,7 +508,7 @@ export class GraphService {
   async reportSnippet(projectDir: string): Promise<string | null> {
     try {
       const raw = await fsp.readFile(join(this.outDir(projectDir), 'GRAPH_REPORT.md'), 'utf8')
-      const lines = raw.split('\n').slice(0, 40)
+      const lines = raw.split('\n').slice(0, 200)
       return lines.join('\n').trim()
     } catch {
       return null

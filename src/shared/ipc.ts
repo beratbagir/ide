@@ -499,7 +499,10 @@ export interface GraphStatus {
   graphifyVersion: string
   pinnedVersion: string
   building: boolean
+  /** Graf var mı? Ölçüt graph.json'dur (görselleştirme değil). */
   built: boolean
+  /** graph.html üretildi mi? (graphify >5000 düğümde görselleştirmeyi atlar) */
+  hasHtml: boolean
   lastBuildAt: number | null
   htmlPath: string | null
   /** Gömülü görünüm adresi (graphviz:// protokolü) — file:// iframe'i

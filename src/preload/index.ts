@@ -162,8 +162,12 @@ const api = {
   graphStatus: (projectDir: string): Promise<GraphStatus> =>
     ipcRenderer.invoke(IPC.GRAPH_STATUS, projectDir),
 
-  graphBuild: (projectDir: string, update: boolean): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke(IPC.GRAPH_BUILD, { projectDir, update }),
+  graphBuild: (
+    projectDir: string,
+    update: boolean,
+    forceViz?: boolean
+  ): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke(IPC.GRAPH_BUILD, { projectDir, update, forceViz }),
 
   graphInstall: (): Promise<{ ok: boolean; log: string }> =>
     ipcRenderer.invoke(IPC.GRAPH_INSTALL),
