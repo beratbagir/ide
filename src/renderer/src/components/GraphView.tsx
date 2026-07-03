@@ -92,10 +92,16 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
                 disabled={installing}
                 onClick={() => {
                   setInstalling(true)
-                  setLog(['graphify kuruluyor (uv → pipx → pip)…'])
+                  setLog(['graphify kuruluyor (uygulamaya özel venv)…'])
                   void window.api.graphInstall().then((r) => {
                     setInstalling(false)
-                    setLog((prev) => [...prev, ...r.log.split('\n').slice(-20)])
+                    setLog((prev) => [
+                      ...prev,
+                      ...r.log.split('\n').slice(-60),
+                      r.ok
+                        ? '✓ Kurulum tamam — durum yenileniyor.'
+                        : '✗ KURULUM BAŞARISIZ — yukarıdaki günlüğe bak; genelde python3 eksikliği ya da ağ sorunudur.'
+                    ])
                     refresh()
                   })
                 }}
@@ -105,6 +111,14 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
             </div>
           )}
         </div>
+      )}
+
+      {/* Kurulum/kurma günlüğü — kullanılamıyor ekranında da görünür,
+          başarısızlığın NEDENİ asla saklanmaz. */}
+      {log.length > 0 && !status?.graphifyOk && (
+        <pre ref={logRef} className="graph-log">
+          {log.join('\n')}
+        </pre>
       )}
 
       {/* Kullanılabilir: kontroller + graf */}

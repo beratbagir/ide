@@ -1,11 +1,16 @@
 import { execFile, spawn, type ChildProcess } from 'child_process'
 import { promises as fsp, readFileSync } from 'fs'
+import os from 'os'
 import { join } from 'path'
 import { promisify } from 'util'
 import type { BrowserWindow } from 'electron'
 import { IPC, type GraphStatus } from '../../shared/ipc'
 
 const run = promisify(execFile)
+
+/** venv içindeki çalıştırılabilirlerin klasörü (Windows: Scripts). */
+const VENV_BIN = process.platform === 'win32' ? 'Scripts' : 'bin'
+const EXE = process.platform === 'win32' ? '.exe' : ''
 
 // graphify entegrasyonu (graphify.md talimatı): kod tabanını sorgulanabilir
 // bilgi grafiğine çeviren MIT araç (github.com/safishamsi/graphify).
@@ -55,12 +60,69 @@ export class GraphService {
   private win: BrowserWindow | null = null
   private builds = new Map<string, BuildState>()
   private configFilePath: string
+  /** Uygulamaya özel, PATH'ten bağımsız graphify venv'i. */
+  private venvDir: string
+  /** Çözülen graphify binary yolu (mutlak) — PATH'e güvenilmez. */
+  private binCache: string | null = null
   /** Tespit sonucu kısa süreli önbellek (her IPC'de süreç açmamak için). */
   private detectCache: { at: number; pythonOk: boolean; pythonVersion: string; graphifyOk: boolean; graphifyVersion: string } | null = null
 
   constructor(userDataDir: string) {
     this.configFilePath = join(userDataDir, 'graph-config.json')
+    this.venvDir = join(userDataDir, 'graphify-venv')
     void this.ensureConfigFile()
+  }
+
+  /**
+   * graphify binary'sini MUTLAK yoldan çözer. Electron GUI süreci kabuk
+   * PATH'ini görmeyebilir; uv/pipx/pip kurulumları da PATH dışına düşer.
+   * Sıra: uygulamanın kendi venv'i → PATH → bilinen kurulum yerleri.
+   */
+  private async resolveBin(force = false): Promise<string | null> {
+    if (!force && this.binCache) return this.binCache
+    const candidates = [
+      join(this.venvDir, VENV_BIN, `graphify${EXE}`),
+      join(os.homedir(), '.local', 'bin', `graphify${EXE}`),
+      '/opt/homebrew/bin/graphify',
+      '/usr/local/bin/graphify'
+    ]
+    // macOS pip --user: ~/Library/Python/3.x/bin
+    try {
+      const pyBase = join(os.homedir(), 'Library', 'Python')
+      for (const v of await fsp.readdir(pyBase)) {
+        candidates.push(join(pyBase, v, 'bin', 'graphify'))
+      }
+    } catch {
+      /* macOS değil ya da klasör yok */
+    }
+    for (const c of candidates) {
+      try {
+        await fsp.access(c)
+        this.binCache = c
+        return c
+      } catch {
+        /* sıradaki aday */
+      }
+    }
+    // Son çare: PATH (terminalden başlatılan dev ortamında çalışır).
+    try {
+      await run('graphify', ['--version'], { windowsHide: true, timeout: 15_000 })
+      this.binCache = 'graphify'
+      return 'graphify'
+    } catch {
+      return null
+    }
+  }
+
+  /** venv varsa onun python'ı (MCP sunucusu modülü orada kuruludur). */
+  private async venvPython(): Promise<string | null> {
+    const p = join(this.venvDir, VENV_BIN, `python${EXE}`)
+    try {
+      await fsp.access(p)
+      return p
+    } catch {
+      return null
+    }
   }
 
   attachWindow(win: BrowserWindow): void {
@@ -139,48 +201,86 @@ export class GraphService {
     }
     let graphifyOk = false
     let graphifyVersion = ''
-    try {
-      const { stdout } = await run('graphify', ['--version'], { windowsHide: true })
-      graphifyVersion = stdout.trim()
-      graphifyOk = true
-    } catch {
-      /* graphify kurulu değil */
+    const bin = await this.resolveBin(force)
+    if (bin) {
+      try {
+        const { stdout } = await run(bin, ['--version'], { windowsHide: true, timeout: 15_000 })
+        graphifyVersion = stdout.trim().replace(/^graphify\s*/i, '')
+        graphifyOk = true
+      } catch {
+        this.binCache = null // aday bozuk — bir dahaki tespitte yeniden çöz
+      }
     }
     this.detectCache = { at: Date.now(), pythonOk, pythonVersion, graphifyOk, graphifyVersion }
     return this.detectCache
   }
 
-  /** Pin'li sürümü kurmayı dener: uv → pipx → pip (kullanıcı eylemiyle). */
+  /**
+   * Pin'li sürümü uygulamanın KENDİ venv'ine kurar (userData/graphify-venv).
+   * Neden venv: PATH'e güvenmez (Electron kabuk PATH'ini görmeyebilir),
+   * Homebrew Python'ın PEP 668 "externally-managed" engeline takılmaz ve
+   * "npm install → derleme yok" ilkesini bozmadan ayrı yaşar (graphify.md
+   * ön koşullar). Başarısız olursa uv/pipx denenir (yedek).
+   */
   async install(): Promise<{ ok: boolean; log: string }> {
     const cfg = this.config()
     const pkg = `graphifyy==${cfg.pinnedVersion}`
-    const attempts: [string, string[]][] = [
-      ['uv', ['tool', 'install', pkg]],
-      ['pipx', ['install', pkg]],
-      ['python3', ['-m', 'pip', 'install', '--user', pkg]]
-    ]
     const logs: string[] = []
-    for (const [cmd, args] of attempts) {
+    const exec = async (cmd: string, args: string[], timeout = 5 * 60_000): Promise<boolean> => {
       try {
         const { stdout, stderr } = await run(cmd, args, {
           windowsHide: true,
-          timeout: 5 * 60_000,
+          timeout,
           maxBuffer: 8 * 1024 * 1024
         })
-        logs.push(`$ ${cmd} ${args.join(' ')}\n${stdout}\n${stderr}`)
-        // Kayıt adımı (README: kurulumdan sonra `graphify install`).
-        try {
-          await run('graphify', ['install'], { windowsHide: true, timeout: 60_000 })
-        } catch {
-          logs.push('(graphify install adımı atlandı — kritik değil)')
-        }
-        this.detectCache = null
-        return { ok: true, log: logs.join('\n') }
+        logs.push(`$ ${cmd} ${args.join(' ')}\n${(stdout + '\n' + stderr).trim()}`)
+        return true
       } catch (e) {
-        logs.push(`$ ${cmd} ${args.join(' ')} → başarısız: ${e instanceof Error ? e.message : e}`)
+        const any = e as { stdout?: string; stderr?: string; message?: string }
+        logs.push(
+          `$ ${cmd} ${args.join(' ')} → BAŞARISIZ\n${(any.stderr || any.stdout || any.message || String(e)).trim().slice(-800)}`
+        )
+        return false
       }
     }
-    return { ok: false, log: logs.join('\n') }
+
+    // 1) Birincil: özel venv (deterministik, izole, mutlak yol).
+    const venvPy = join(this.venvDir, VENV_BIN, `python${EXE}`)
+    let venvOk = false
+    try {
+      await fsp.access(venvPy)
+      venvOk = true
+      logs.push(`(venv zaten var: ${this.venvDir})`)
+    } catch {
+      venvOk = await exec('python3', ['-m', 'venv', this.venvDir])
+    }
+    if (venvOk) {
+      venvOk = await exec(venvPy, ['-m', 'pip', 'install', '--upgrade', pkg])
+    }
+    // 2) Yedekler: uv / pipx (kuruluysa).
+    if (!venvOk) {
+      logs.push('— venv kurulumu olmadı, uv/pipx deneniyor —')
+      venvOk = (await exec('uv', ['tool', 'install', pkg])) || (await exec('pipx', ['install', pkg]))
+    }
+    if (!venvOk) return { ok: false, log: logs.join('\n\n') }
+
+    // Binary'yi yeniden çöz ve doğrula — kurulum ancak bulunursa başarılıdır.
+    this.detectCache = null
+    this.binCache = null
+    const bin = await this.resolveBin(true)
+    if (!bin) {
+      logs.push('✗ Paket kuruldu görünüyor ama graphify binary bulunamadı.')
+      return { ok: false, log: logs.join('\n\n') }
+    }
+    logs.push(`✓ graphify: ${bin}`)
+    // Kayıt adımı (README: kurulumdan sonra `graphify install`).
+    try {
+      await run(bin, ['install'], { windowsHide: true, timeout: 60_000 })
+      logs.push('✓ graphify install (kayıt) tamam')
+    } catch {
+      logs.push('(graphify install adımı atlandı — kritik değil)')
+    }
+    return { ok: true, log: logs.join('\n\n') }
   }
 
   // ── Durum ──────────────────────────────────────────
@@ -244,14 +344,15 @@ export class GraphService {
   async build(projectDir: string, update: boolean): Promise<{ ok: boolean; error?: string }> {
     if (this.builds.has(projectDir)) return { ok: false, error: 'Bu projede kurulum zaten sürüyor.' }
     const det = await this.detect()
-    if (!det.graphifyOk) return { ok: false, error: 'graphify kurulu değil.' }
+    const bin = await this.resolveBin()
+    if (!det.graphifyOk || !bin) return { ok: false, error: 'graphify kurulu değil.' }
 
     const cfg = this.config()
     const args = ['extract', '.']
     if (update) args.push('--update')
     if (cfg.docExtraction) args.push('--backend', 'claude-cli')
 
-    const proc = spawn('graphify', args, {
+    const proc = spawn(bin, args, {
       cwd: projectDir,
       windowsHide: true,
       env: process.env
@@ -292,7 +393,10 @@ export class GraphService {
   private async afterBuild(projectDir: string): Promise<void> {
     // 1) Commit'te AST-only yeniden kurulum (graphify'ın kendi hook'u).
     try {
-      await run('graphify', ['hook', 'install'], { cwd: projectDir, windowsHide: true, timeout: 60_000 })
+      const bin = await this.resolveBin()
+      if (bin) {
+        await run(bin, ['hook', 'install'], { cwd: projectDir, windowsHide: true, timeout: 60_000 })
+      }
     } catch {
       /* git deposu değilse ya da hook kurulamazsa geç */
     }
@@ -313,8 +417,15 @@ export class GraphService {
       /* yazılamazsa paylaşim yine çalışır, yalnızca merge riski kalır */
     }
     // 3) Ajanlar grafı MCP'den sorgulasın: proje .mcp.json'ına sunucuyu ekle.
+    //    graphify.serve modülü venv'de kuruludur → venv python'ı tercih edilir
+    //    (sistem python3'ünde modül bulunmaz).
     try {
       const cfg = this.config()
+      const venvPy = await this.venvPython()
+      const command = venvPy ?? cfg.mcpCommand[0]
+      const args = venvPy
+        ? ['-m', 'graphify.serve', 'graphify-out/graph.json']
+        : cfg.mcpCommand.slice(1)
       const mcpPath = join(projectDir, '.mcp.json')
       let mcp: { mcpServers?: Record<string, unknown> } = {}
       try {
@@ -322,10 +433,7 @@ export class GraphService {
       } catch {
         /* yeni dosya */
       }
-      mcp.mcpServers = {
-        ...mcp.mcpServers,
-        graphify: { command: cfg.mcpCommand[0], args: cfg.mcpCommand.slice(1) }
-      }
+      mcp.mcpServers = { ...mcp.mcpServers, graphify: { command, args } }
       await fsp.writeFile(mcpPath, JSON.stringify(mcp, null, 2), 'utf8')
     } catch {
       /* MCP kaydı yazılamadı — graf yine sorgulanabilir (CLI) */
