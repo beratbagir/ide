@@ -1,10 +1,56 @@
 import { execFile, spawn, type ChildProcess } from 'child_process'
 import { promises as fsp, readFileSync } from 'fs'
 import os from 'os'
-import { join } from 'path'
+import { join, normalize } from 'path'
+import { pathToFileURL } from 'url'
 import { promisify } from 'util'
-import type { BrowserWindow } from 'electron'
+import { net, protocol, type BrowserWindow } from 'electron'
 import { IPC, type GraphStatus } from '../../shared/ipc'
+
+/** Graf görselleştirmesini gömmek için özel şema. */
+export const GRAPH_SCHEME = 'graphviz'
+
+/**
+ * app hazır olmadan ÖNCE çağrılmalı: şemaya standart/secure ayrıcalığı ver
+ * (iframe'de yüklenebilsin diye).
+ */
+export function registerGraphScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: GRAPH_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  ])
+}
+
+/**
+ * graphviz://out/<encodeURIComponent(projeDizini)>/<dosya> isteklerini
+ * projenin graphify-out klasöründen servis eder. http sayfa file:// iframe
+ * yükleyemediği için bu köprü gerekir. Yalnızca graphify-out İÇİ ve
+ * beyaz-listeli uzantılar — dizin kaçışı yok.
+ */
+export function registerGraphProtocol(): void {
+  protocol.handle(GRAPH_SCHEME, async (request) => {
+    try {
+      const url = new URL(request.url)
+      const parts = url.pathname.split('/').filter(Boolean)
+      // Proje yolu base64url — %2F kanonikleştirme sürprizlerine bağışık.
+      const projectDir = Buffer.from(parts[0] ?? '', 'base64url').toString('utf8')
+      const rel = parts.slice(1).join('/') || 'graph.html'
+      if (!/\.(html|json|js|css|svg|png|woff2?)$/i.test(rel)) {
+        return new Response('izin verilmeyen tür', { status: 403 })
+      }
+      const base = normalize(join(projectDir, 'graphify-out'))
+      const target = normalize(join(base, rel))
+      if (!target.startsWith(base + '/') && target !== join(base, rel)) {
+        return new Response('yol dışı', { status: 403 })
+      }
+      if (!target.startsWith(base)) return new Response('yol dışı', { status: 403 })
+      return await net.fetch(pathToFileURL(target).toString())
+    } catch (e) {
+      return new Response(`graf servis hatası: ${e instanceof Error ? e.message : e}`, {
+        status: 500
+      })
+    }
+  })
+}
 
 const run = promisify(execFile)
 
@@ -321,6 +367,9 @@ export class GraphService {
       built,
       lastBuildAt,
       htmlPath: built ? htmlPath : null,
+      frameUrl: built
+        ? `${GRAPH_SCHEME}://out/${Buffer.from(projectDir, 'utf8').toString('base64url')}/graph.html`
+        : null,
       mcpConfigured,
       docExtraction: cfg.docExtraction,
       autoBuild: cfg.autoBuild,

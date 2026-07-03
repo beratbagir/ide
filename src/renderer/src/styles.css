@@ -3201,7 +3201,8 @@ body[data-platform='win32'] .toolbar {
   min-height: 320px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: #fff;
+  /* graph.html kendi koyu temasını getirir — beyaz flaş olmasın */
+  background: var(--bg);
 }
 
 .graph-snippet {

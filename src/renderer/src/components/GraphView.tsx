@@ -160,11 +160,11 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
             </pre>
           )}
 
-          {status.built && status.htmlPath ? (
+          {status.built && status.frameUrl ? (
             <iframe
               key={htmlKey}
               className="graph-frame"
-              src={`file://${status.htmlPath}`}
+              src={status.frameUrl}
               title="Kod bilgi grafiği"
             />
           ) : (
