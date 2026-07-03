@@ -190,6 +190,38 @@ export function Board({
 
   return (
     <div className="board">
+      {tasks.length === 0 && (
+        <div className="hero board-hero">
+          <div className="hero-emoji">📋</div>
+          <h2>Akış: görev → ajan → inceleme → birleştirme</h2>
+          <p>
+            Yapılacak işi bir görev olarak tanımla; <b>▶ Başlat</b> onu bir terminal
+            panelinde doğru talimat ve modelle Claude Code&apos;a verir. Biten iş{' '}
+            <b>İnceleme</b> sütununa düşer ve kalite kapısından geçmeden birleşmez.
+          </p>
+          <div className="hero-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setShowRecipes(false)
+                setShowForm(true)
+              }}
+            >
+              ＋ İlk görevini ekle
+            </button>
+            <button
+              className="btn"
+              title="Hazır tarif: doğru prompt + model + izolasyon hazır gelir"
+              onClick={() => {
+                setShowForm(false)
+                setShowRecipes(true)
+              }}
+            >
+              ⚡ Hazır tarifle başla
+            </button>
+          </div>
+        </div>
+      )}
       {COLUMNS.map((col) => {
         const items = tasks.filter((t) => t.status === col.key)
         return (
