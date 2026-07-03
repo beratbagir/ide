@@ -965,14 +965,17 @@ export default function App(): JSX.Element {
               </option>
             ))}
           </select>
-          <button
-            className="btn btn-primary"
-            onClick={addPane}
-            disabled={visiblePanes.length >= MAX_PANES}
-            title={`Yeni terminal paneli (Ctrl+Shift+T, en çok ${MAX_PANES})`}
-          >
-            ＋ Panel
-          </button>
+          {/* Panel açma yalnızca Terminaller görünümünde anlamlı. */}
+          {view === 'terminals' && (
+            <button
+              className="btn btn-primary"
+              onClick={addPane}
+              disabled={visiblePanes.length >= MAX_PANES}
+              title={`Yeni terminal paneli (Ctrl+Shift+T, en çok ${MAX_PANES})`}
+            >
+              ＋ Panel
+            </button>
+          )}
         </div>
       </header>
 
