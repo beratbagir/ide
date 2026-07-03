@@ -929,74 +929,40 @@ export default function App(): JSX.Element {
         <nav className="tabs">
           <button
             className={`tab${view === 'terminals' ? ' tab-active' : ''}`}
-            title="Ctrl+1"
+            title="Ajanların çalıştığı terminal panelleri (Ctrl+1)"
             onClick={() => setView('terminals')}
           >
-            Terminaller
+            ▣ Terminaller
           </button>
           <button
             className={`tab${view === 'board' ? ' tab-active' : ''}`}
-            title="Ctrl+2"
+            title="Görev panosu — görev tanımla, ajana ver, incele, birleştir (Ctrl+2)"
             onClick={() => setView('board')}
           >
-            Pano
+            📋 Pano
           </button>
           <button
             className={`tab${view === 'swarm' ? ' tab-active' : ''}`}
-            title="Ctrl+3"
+            title="Çoklu ajan: misyonu böl, paralel çalıştır (Ctrl+3)"
             onClick={() => setView('swarm')}
           >
             🐝 Swarm
           </button>
           <button
             className={`tab${view === 'editor' ? ' tab-active' : ''}`}
-            title="Ctrl+4"
+            title="Hafif editör ve diff görünümü (Ctrl+4)"
             onClick={() => setView('editor')}
           >
-            Editör
+            ✎ Editör
           </button>
           <button
             className={`tab${view === 'analytics' ? ' tab-active' : ''}`}
-            title="Ctrl+5"
+            title="Ekip verimlilik metrikleri ve koçluk (Ctrl+5)"
             onClick={() => setView('analytics')}
           >
             📈 Verimlilik
           </button>
         </nav>
-
-        {/* Proje seçici */}
-        <div className="project-switcher">
-          <select
-            className="task-form-select project-select"
-            value={activeProjectId}
-            onChange={(e) => switchProject(e.target.value)}
-            title="Aktif proje"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button className="btn btn-icon" title="Yeni proje ekle (klasör seç)" onClick={() => void addProject()}>
-            ＋
-          </button>
-          <button
-            className="btn btn-icon"
-            title="Aktif projeyi kapat"
-            disabled={projects.length <= 1}
-            onClick={removeProject}
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="toolbar-project" title="Aktif projenin klasörü (📁 ile değiştir)">
-          <button className="btn" onClick={() => void pickFolder()}>
-            📁
-          </button>
-          <span className="project-path">{projectDir}</span>
-        </div>
 
         <div className="toolbar-actions">
           <select
@@ -1022,10 +988,48 @@ export default function App(): JSX.Element {
         </div>
       </header>
 
-      {/* Aktif projenin çalışma alanı şeridi */}
+      {/* Bağlam çubuğu: aktif proje + çalışma alanları tek satırda */}
       <div className="ws-strip">
-        <span className="ws-strip-label" title="Aktif projenin çalışma alanları">
-          {activeProject?.name ?? ''} ›
+        <div className="ctx-project" title={`Proje klasörü: ${projectDir}`}>
+          <span className="ctx-label">Proje</span>
+          <select
+            className="task-form-select project-select"
+            value={activeProjectId}
+            onChange={(e) => switchProject(e.target.value)}
+            title="Aktif proje — tüm sekmeler bu projeye bakar"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="icon-btn"
+            title="Yeni proje ekle (klasör seç)"
+            onClick={() => void addProject()}
+          >
+            ＋
+          </button>
+          <button
+            className="icon-btn"
+            title="Proje klasörünü değiştir"
+            onClick={() => void pickFolder()}
+          >
+            📁
+          </button>
+          <button
+            className="icon-btn icon-btn-danger"
+            title="Aktif projeyi kapat"
+            disabled={projects.length <= 1}
+            onClick={removeProject}
+          >
+            ✕
+          </button>
+        </div>
+        <span className="ws-strip-sep" />
+        <span className="ws-strip-label" title="Çalışma alanı = bu proje içinde adlandırılmış bir panel takımı">
+          Alanlar
         </span>
         {projectWorkspaces.map((ws) => (
           <div
@@ -1097,6 +1101,25 @@ export default function App(): JSX.Element {
             display: view === 'terminals' ? 'grid' : 'none'
           }}
         >
+          {visiblePanes.length === 0 && (
+            <div className="hero">
+              <div className="hero-emoji">▣</div>
+              <h2>Bu alanda açık panel yok</h2>
+              <p>
+                Panel, ajanının çalıştığı terminaldir. Bir panel aç ve içindeki{' '}
+                <b>✦ Claude</b> düğmesiyle ajanı başlat — ya da Pano&apos;dan bir görevi{' '}
+                <b>▶ Başlat</b> ile buraya gönder.
+              </p>
+              <div className="hero-actions">
+                <button className="btn btn-primary" onClick={addPane}>
+                  ＋ Panel aç
+                </button>
+                <button className="btn" onClick={() => setView('board')}>
+                  📋 Panoya git
+                </button>
+              </div>
+            </div>
+          )}
           {panes.map((pane) => (
             <TerminalPane
               key={pane.id}

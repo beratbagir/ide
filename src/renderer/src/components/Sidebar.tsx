@@ -58,6 +58,17 @@ export function Sidebar({
   const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([])
   const [prompts, setPrompts] = useState<PromptTemplate[]>([])
   const [policy, setPolicy] = useState<ProjectPolicyView | null>(null)
+  // Katlanabilir bölümler — güç kullanıcı bölümleri kapalı başlar,
+  // dosya ağacı nefes alır (anlaşılırlık > yoğunluk).
+  const [open, setOpen] = useState<Record<string, boolean>>({
+    projects: true,
+    policy: false,
+    prompts: false,
+    tree: true,
+    git: true
+  })
+  const toggleSection = (key: string): void =>
+    setOpen((prev) => ({ ...prev, [key]: !prev[key] }))
 
   const refreshPrompts = useCallback(async () => {
     setPrompts(projectDir ? await window.api.promptsList(projectDir) : [])
@@ -169,8 +180,12 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-section sidebar-projects">
         <header className="sidebar-header">
-          <span>Projeler · {projects.length}</span>
+          <span className="sidebar-toggle" onClick={() => toggleSection('projects')}>
+            <span className="sidebar-chevron">{open.projects ? '▾' : '▸'}</span>
+            Projeler · {projects.length}
+          </span>
         </header>
+        {open.projects && (
         <div className="prj-list">
           {projects.map((p, i) => (
             <div key={p.id}>
@@ -197,32 +212,45 @@ export function Sidebar({
             </div>
           ))}
         </div>
+        )}
       </div>
 
       <div className="sidebar-section sidebar-tree">
         <header className="sidebar-header">
-          <span title={projectDir}>{basename(projectDir)}</span>
-          <button className="icon-btn" title="Ağacı yenile" onClick={refreshAll}>
-            ⟳
-          </button>
+          <span className="sidebar-toggle" onClick={() => toggleSection('tree')} title={projectDir}>
+            <span className="sidebar-chevron">{open.tree ? '▾' : '▸'}</span>
+            Dosyalar · {basename(projectDir)}
+          </span>
+          {open.tree && (
+            <button className="icon-btn" title="Ağacı yenile" onClick={refreshAll}>
+              ⟳
+            </button>
+          )}
         </header>
-        <div className="tree">{projectDir && renderTree(projectDir, 0)}</div>
+        {open.tree && <div className="tree">{projectDir && renderTree(projectDir, 0)}</div>}
       </div>
 
       <div className="sidebar-section sidebar-policy">
         <header className="sidebar-header">
-          <span title=".workspace/policy.json — kalite kapısı + DoD + model politikası">
+          <span
+            className="sidebar-toggle"
+            onClick={() => toggleSection('policy')}
+            title=".workspace/policy.json — kalite kapısı + DoD + model politikası"
+          >
+            <span className="sidebar-chevron">{open.policy ? '▾' : '▸'}</span>
             🛡 Politika
           </span>
-          <button
-            className="icon-btn"
-            title={policy?.exists ? 'Politikayı düzenle' : 'Varsayılan politika oluştur ve düzenle'}
-            onClick={() => void editPolicy()}
-          >
-            ✎
-          </button>
+          {open.policy && (
+            <button
+              className="icon-btn"
+              title={policy?.exists ? 'Politikayı düzenle' : 'Varsayılan politika oluştur ve düzenle'}
+              onClick={() => void editPolicy()}
+            >
+              ✎
+            </button>
+          )}
         </header>
-        {policy?.exists ? (
+        {!open.policy ? null : policy?.exists ? (
           <div className="policy-body">
             <div className="policy-row">
               Kalite kapısı:{' '}
@@ -249,9 +277,15 @@ export function Sidebar({
 
       <div className="sidebar-section sidebar-prompts">
         <header className="sidebar-header">
-          <span title=".workspace/prompts/ — git'e commit edilir, ekiple paylaşılır">
-            Prompt kütüphanesi
+          <span
+            className="sidebar-toggle"
+            onClick={() => toggleSection('prompts')}
+            title=".workspace/prompts/ — git'e commit edilir, ekiple paylaşılır"
+          >
+            <span className="sidebar-chevron">{open.prompts ? '▾' : '▸'}</span>
+            💡 Prompt kütüphanesi
           </span>
+          {open.prompts && (
           <span className="pane-actions">
             <button
               className="icon-btn"
@@ -269,8 +303,9 @@ export function Sidebar({
               ⟳
             </button>
           </span>
+          )}
         </header>
-        {prompts.length === 0 ? (
+        {!open.prompts ? null : prompts.length === 0 ? (
           <div className="git-empty">
             Şablon yok.{' '}
             <button
@@ -306,9 +341,12 @@ export function Sidebar({
 
       <div className="sidebar-section sidebar-git">
         <header className="sidebar-header">
-          <span>Git</span>
+          <span className="sidebar-toggle" onClick={() => toggleSection('git')}>
+            <span className="sidebar-chevron">{open.git ? '▾' : '▸'}</span>
+            🌿 Git{git.isRepo && git.branch ? ` · ${git.branch}` : ''}
+          </span>
         </header>
-        {git.isRepo ? (
+        {!open.git ? null : git.isRepo ? (
           <div className="git-body">
             <div className="git-branch" title="Aktif dal">
               🌿 {git.branch}

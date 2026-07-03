@@ -2774,3 +2774,194 @@ body[data-theme='nord'] {
     transform: translateY(0);
   }
 }
+
+/* ═══════════════════════════════════════════════════
+   V3 — Anlaşılırlık katmanı
+   "Her şey kolay ve anlaşılır olsun": tek işlevli üst
+   çubuk, proje bağlamı kendi satırında, katlanabilir
+   kenar çubuğu, yol gösteren boş-durum kartları,
+   daha büyük tipografi ve dokunma hedefleri.
+   ═══════════════════════════════════════════════════ */
+
+body {
+  font-size: 13.5px;
+}
+
+/* Üst çubuk: artık yalnızca marka + sekmeler + hızlı eylemler */
+.toolbar {
+  gap: 14px;
+}
+
+.tab {
+  padding: 6px 16px;
+  font-size: 13px;
+}
+
+/* ── Bağlam çubuğu: Proje + Alanlar ────────────────── */
+
+.ws-strip {
+  padding: 8px 14px;
+  gap: 8px;
+}
+
+.ctx-project {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ctx-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--text-dim);
+  margin-right: 4px;
+}
+
+.ctx-project .project-select {
+  max-width: 200px;
+  font-weight: 600;
+}
+
+.ws-strip-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border-strong);
+  margin: 0 8px;
+  flex-shrink: 0;
+}
+
+.ws-tab {
+  padding: 5px 9px 5px 14px;
+  font-size: 12.5px;
+}
+
+/* ── Katlanabilir kenar çubuğu ─────────────────────── */
+
+.sidebar {
+  width: 272px;
+}
+
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-toggle:hover {
+  color: var(--text);
+}
+
+.sidebar-chevron {
+  width: 12px;
+  flex-shrink: 0;
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+/* Başlık işareti artık chevron'la çakışmasın */
+.sidebar-header > span:first-child::before {
+  content: none;
+}
+
+.sidebar-header {
+  padding: 10px 12px 8px;
+}
+
+/* Kapalı bölümler yer kaplamasın; açık ağaç ferah kalsın */
+.sidebar-policy,
+.sidebar-prompts,
+.sidebar-git {
+  max-height: 30%;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+.tree-row {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.prj-row {
+  padding: 7px 9px;
+}
+
+.prj-name {
+  font-size: 13px;
+}
+
+/* ── Yol gösteren boş-durum kartları (hero) ────────── */
+
+.hero {
+  align-self: center;
+  justify-self: center;
+  max-width: 460px;
+  text-align: center;
+  padding: 36px 32px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 92%, var(--accent)),
+    var(--surface)
+  );
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--lift-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  animation: view-in 0.3s ease;
+}
+
+.hero-emoji {
+  font-size: 40px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+
+.hero h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.hero p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  user-select: text;
+}
+
+.hero p b {
+  color: var(--text);
+}
+
+.hero-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.hero-actions .btn {
+  padding: 8px 18px;
+  font-size: 13px;
+}
+
+/* Pano hero'su sütunların üstünde tam genişlik satır kaplar */
+.board-hero {
+  grid-column: 1 / -1;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+/* Pano boşken sütunlar kısalabilsin (hero + sütunlar alt alta) */
+.board:has(.board-hero) {
+  grid-template-rows: auto 1fr;
+}
