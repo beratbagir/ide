@@ -3224,3 +3224,29 @@ body[data-platform='win32'] .toolbar {
   flex-shrink: 0;
   border-top: 1px solid var(--border);
 }
+
+/* Büyük graf: görselleştirme yerine rapor görünümü */
+.graph-report-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.graph-report {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 14px 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  user-select: text;
+  font-family: inherit;
+}

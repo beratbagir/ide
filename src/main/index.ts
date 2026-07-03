@@ -328,9 +328,12 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.GRAPH_STATUS, (_e, projectDir: string) => graph?.status(projectDir))
   ipcMain.handle(
     IPC.GRAPH_BUILD,
-    async (_e, { projectDir, update }: { projectDir: string; update: boolean }) => {
-      const res = await graph?.build(projectDir, update)
-      analytics?.audit('graph_build', { project: projectDir, update, ok: res?.ok ?? false })
+    async (
+      _e,
+      { projectDir, update, forceViz }: { projectDir: string; update: boolean; forceViz?: boolean }
+    ) => {
+      const res = await graph?.build(projectDir, update, forceViz ?? false)
+      analytics?.audit('graph_build', { project: projectDir, update, forceViz: !!forceViz, ok: res?.ok ?? false })
       return res
     }
   )

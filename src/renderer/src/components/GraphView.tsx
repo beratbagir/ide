@@ -16,10 +16,16 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
   const [log, setLog] = useState<string[]>([])
   const [installing, setInstalling] = useState(false)
   const [htmlKey, setHtmlKey] = useState(0) // kurulumdan sonra iframe tazele
+  const [report, setReport] = useState<string | null>(null)
   const logRef = useRef<HTMLPreElement>(null)
 
   const refresh = useCallback(() => {
-    if (projectDir) void window.api.graphStatus(projectDir).then(setStatus)
+    if (!projectDir) return
+    void window.api.graphStatus(projectDir).then((st) => {
+      setStatus(st)
+      // Görselleştirme yoksa (büyük graf) rapor gösterilir — onu da getir.
+      if (st.built && !st.hasHtml) void window.api.graphReport(projectDir).then(setReport)
+    })
   }, [projectDir])
 
   useEffect(() => {
@@ -167,6 +173,33 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
               src={status.frameUrl}
               title="Kod bilgi grafiği"
             />
+          ) : status.built ? (
+            /* Graf VAR ama görselleştirme atlandı (>5000 düğüm) → rapor. */
+            <div className="graph-report-wrap">
+              <div className="analytics-opportunity">
+                <span className="analytics-opportunity-icon">🕸</span>
+                <div>
+                  <strong>Graf hazır — görselleştirme atlandı</strong>
+                  <p>
+                    graphify, 5000 düğümden büyük graflarda graph.html üretmez (tarayıcıyı
+                    zorlar). Graf yine tam olarak çalışıyor: ajanlar MCP&apos;den sorguluyor,
+                    rapor aşağıda. İstersen görselleştirmeyi yine de üretebilirsin.
+                  </p>
+                  <button
+                    className="btn"
+                    disabled={status.building}
+                    title="GRAPHIFY_VIZ_NODE_LIMIT=50000 ile yeniden kurar — büyük graf tarayıcıda yavaş açılabilir"
+                    onClick={() => {
+                      setLog([])
+                      void window.api.graphBuild(projectDir, true, true).then(refresh)
+                    }}
+                  >
+                    🖼 Görselleştirmeyi yine de üret (yavaş olabilir)
+                  </button>
+                </div>
+              </div>
+              {report && <pre className="graph-report">{report}</pre>}
+            </div>
           ) : (
             !status.building && (
               <div className="hero">
