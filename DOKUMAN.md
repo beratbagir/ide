@@ -237,6 +237,28 @@ yalnızca ilgili geliştiriciye; işaretli metrik + taban/medyan kıyası + tek
 cümle teşhis + 2–3 somut ipucu, kapatılınca 24 sa cooldown). Görev formuna
 tip alanı eklendi (özellik/hata/refactor/rutin).)*
 
+### Aşama 8 — Yeni özellik backlog'u (15 ayrı PR) ✅
+`TALIMAT-yeni-ozellikler.md` backlog'u öncelik sırasıyla, her özellik ayrı
+dal + merge (PR) olarak teslim edildi:
+
+| PR | Özellik | Özet |
+|---|---|---|
+| #1 | **A1 Kalite kapısı** | Reviewer'dan önce worktree'de objektif kontroller (lint/typecheck/test/sast, `.workspace/policy.json`); düşen kontrol merge'i bloke eder; çıktılar denetçi panelinde. |
+| #2 | **C1 Model yönlendirme** | policy.json → modelPolicy: görev tipine göre model, öner/zorla modu; `claude --model` ile spawn. |
+| #3 | **B1 Prompt kütüphanesi** | `.workspace/prompts/*.md` — kenar çubuğundan tek tıkla panele (bracketed paste); 3 küratörlü başlangıç şablonu; git ile paylaşılır. |
+| #4 | **A2 Proje politikası/DoD** | Diff tabanlı yerleşik kurallar: requireTests, forbidSecrets (sır maskeli), forbidPatterns; kenar çubuğunda 🛡 durum + şablondan oluşturma. |
+| #5 | **A3 AI-etiketleme** | Merge commit'lerinde `AI-Assisted`/`Task-ID` trailer'ları; görev→sha+diffstat SQLite'ta; panoda AI katkısı tablosu. |
+| #6 | **C2 Bütçe uyarıları** | Kişisel haftalık limit (config) → %80'de kişiye özel kart; panoda ekip toplamı kartı (kişi kırılımı yok). |
+| #7 | **C3 Denetim izi** | Append-only audit_log: agent_spawn (model dahil), görev olayları, review/kapı, merge, PR; 🧾 JSONL dışa aktarma. |
+| #8 | **B2 Onboarding** | İlk açılışta 5 adımlı tur + tek tıkla 3 deneme görevi; N gün kullanmayana nazik hatırlatma kartı. |
+| #9 | **B3 Görev tarifleri** | 4 yerleşik tarif (test/CI/refactor/doküman) — prompt+model+worktree hazır; `{hedef}` doldur, ⚡ ile başlat; `.workspace/recipes.json` ile ezilebilir. |
+| #10 | **B4 Bildirimler** | Slack/Teams webhook (`userData/notifications.json`): görev bitti / inceleme bekliyor / ajan takıldı / kapı düştü; olay bazında aç/kapa. |
+| #11 | **A4 Pişmanlık takibi** | Birleşen AI merge'i penceresi içinde revert/yeniden yazım (config eşikli) → 'rework' koçluk kartı + denetim kaydı. |
+| #12 | **C4 Cache sağlığı** | CLAUDE.md + şablonlarda cache-öldüren desen taraması (önek bölgesi kritik); düzeltme önerili rapor panoda. |
+| #13 | **D1 Karar günlüğü** | `.workspace/karar-gunlugu.md` — ajan talimatına ana kopyanın yolu işlenir (başlarken oku, kararını ekle); git'e commit edilir. |
+| #14 | **D2 Git host + CI** | gh CLI ile PR aç + kartta PR/CI rozeti; policy `ciGate` → başarısız CI kapıyı düşürür. |
+| #15 | **D3 Olay bağı** | Sentry-uyumlu kaynaktan merge sonrası ilk-görülen olaylar; dosya-yolu eşleşmesi güçlü bağ; panoda tablo + denetim sinyali. |
+
 ---
 
 ## 8. Proje yapısı
@@ -252,16 +274,24 @@ agent-workspace/
     │   ├── index.ts
     │   ├── ptyManager.ts  # pty havuzu + telemetri env enjeksiyonu
     │   ├── git.ts         # gitInfo, worktree ekle/listele/kaldır
-    │   ├── agents.ts      # headless claude -p: coordinator, reviewer, merge
+    │   ├── agents.ts      # headless claude -p: coordinator, reviewer, merge, karar günlüğü
+    │   ├── qualitygate.ts # A1/A2: kalite kapısı + politika + DoD kuralları
+    │   ├── prompts.ts     # B1: paylaşılan prompt şablonları
+    │   ├── recipes.ts     # B3: tek-tık görev tarifleri
+    │   ├── notify.ts      # B4: Slack/Teams webhook bildirimleri
+    │   ├── cihost.ts      # D2: gh CLI ile PR/CI durumu + PR açma
     │   ├── store.ts       # görevlerin JSON kalıcılığı (userData/tasks.json)
-    │   └── analytics/     # verimlilik katmanı (Aşama 7)
-    │       ├── index.ts   # AnalyticsService: kaynak A/B/C orkestrasyonu
-    │       ├── config.ts  # eşikler/kimlik (userData/analytics-config.json)
-    │       ├── db.ts      # SQLite (WASM) — günlük/görev toplulaştırma
+    │   └── analytics/     # verimlilik katmanı (Aşama 7–8)
+    │       ├── index.ts   # AnalyticsService: kaynak A/B/C orkestrasyonu + denetim izi
+    │       ├── config.ts  # eşikler/kimlik/bütçe/pişmanlık/olay yapılandırması
+    │       ├── db.ts      # SQLite (WASM) — günlük/görev/AI-değişiklik/denetim
     │       ├── otlp.ts    # gömülü OTLP http/json alıcısı + delta çevrimi
     │       ├── sessions.ts # oturum JSONL: cache TTL kırılımı (Kaynak B)
     │       ├── metrics.ts # oran metrikleri, trendler, yönetici panosu
-    │       └── coach.ts   # taban çizgisi + sapma kuralları + koçluk kartı
+    │       ├── coach.ts   # taban çizgisi + sapma kuralları + koçluk kartı
+    │       ├── regret.ts  # A4: revert/yeniden yazım (pişmanlık) taraması
+    │       ├── incidents.ts # D3: merge sonrası olay bağı (Sentry-uyumlu)
+    │       └── cachehealth.ts # C4: cache-öldüren desen taraması
     ├── preload/           # güvenli IPC köprüsü (contextBridge)
     │   └── index.ts
     ├── shared/            # IPC kanal adları ve ortak tipler
@@ -277,7 +307,8 @@ agent-workspace/
                 ├── EditorPanel.tsx # CodeMirror editör + HEAD↔worktree diff
                 ├── Sidebar.tsx    # dosya ağacı + git/worktree bölümü
                 ├── AnalyticsDashboard.tsx # 📈 Verimlilik (yönetici, toplu)
-                └── CoachingCard.tsx       # kişisel koçluk kartları (yüzen)
+                ├── CoachingCard.tsx       # kişisel koçluk kartları (yüzen)
+                └── Onboarding.tsx         # B2: ilk açılış turu + deneme görevleri
 ```
 
 ---
@@ -307,6 +338,6 @@ sonraki açılışlarda oturum hatırlanır.
 
 ---
 
-*Tüm aşamalar (0–7) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
+*Tüm aşamalar (0–8) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
 gelen geri bildirimler, Warp tarzı komut blokları, ölçekleme öncesi Anthropic
 teyidi (bkz. §3 ve §10).*
