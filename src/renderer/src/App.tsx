@@ -8,6 +8,7 @@ import { EditableLabel } from './components/EditableLabel'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { CoachingCards } from './components/CoachingCard'
 import { Onboarding } from './components/Onboarding'
+import { GraphView } from './components/GraphView'
 import type { ModelPolicy, Swarm, Task, TaskStatus, TaskType } from '../../shared/ipc'
 
 /** Proje = bir klasör. Her proje birden çok çalışma alanı barındırır. */
@@ -37,9 +38,11 @@ interface Pane {
   taskType?: TaskType
   /** Ajan için çözülen model (denetim izine düşer). */
   model?: string
+  /** Görev, graf hazır bir projede mi başladı? (A/B telemetri etiketi) */
+  graph?: boolean
 }
 
-type View = 'terminals' | 'board' | 'swarm' | 'editor' | 'analytics'
+type View = 'terminals' | 'board' | 'swarm' | 'editor' | 'analytics' | 'graph'
 
 const MAX_PANES = 6 // çalışma alanı başına
 const THEMES = [
@@ -94,7 +97,12 @@ function safeModel(m: string): string {
  * `claude '<prompt>'` komutu üretir. Tek tırnak içinde her şey literaldir;
  * içerideki tek tırnaklar ikilenir.
  */
-function buildClaudeCommand(task: Task, model?: string, decisionLog?: string): string {
+function buildClaudeCommand(
+  task: Task,
+  model?: string,
+  decisionLog?: string,
+  graphReady?: boolean
+): string {
   let text = `${task.title}${task.description ? ' — ' + task.description : ''}`
 
   if (task.role === 'builder') {
@@ -105,6 +113,11 @@ function buildClaudeCommand(task: Task, model?: string, decisionLog?: string): s
     text = `Rolün: BUILDER. Görevin yalnızca aşağıdaki işi yapmak.${files} İş bitince değişiklikleri commit'le. Görev: ${text}`
   } else if (task.role === 'scout') {
     text = `Rolün: SCOUT. SALT-OKUNUR keşif/araştırma yap — hiçbir dosyayı değiştirme, hiçbir komutla durum bozma. Sonunda bulgularını madde madde raporla. Görev: ${text}`
+  }
+
+  // graphify — keşif token'ını düşür: önce grafı sorgula, sonra grep.
+  if (graphReady) {
+    text += ` KOD GRAFİĞİ: bu projede hazır bir kod bilgi grafiği var (graphify MCP araçları: query_graph, get_node, get_neighbors, shortest_path). Depoyu grep'leyip dosyaları tek tek okumadan ÖNCE grafı sorgula — mimariyi ve bağlantıları oradan öğren, yalnızca gerçekten gereken dosyaları aç.`
   }
 
   // D1 — kalıcı karar günlüğü: aynı kararlar yeniden türetilmesin.
@@ -317,6 +330,13 @@ export default function App(): JSX.Element {
     let alive = true
     void window.api.policyGet(projectDir).then((p) => {
       if (alive) setModelPolicy(p.modelPolicy)
+    })
+    // graphify: proje açılınca grafı arka planda otomatik kur — kod-only
+    // (yerel AST, token sıfır); graphify yoksa sessizce geçilir.
+    void window.api.graphStatus(projectDir).then((st) => {
+      if (alive && st.graphifyOk && st.autoBuild && !st.built && !st.building) {
+        void window.api.graphBuild(projectDir, false)
+      }
     })
     return () => {
       alive = false
@@ -613,15 +633,24 @@ export default function App(): JSX.Element {
       decisionLog = undefined
     }
 
+    // graphify — graf hazırsa ajana bildir + A/B etiketi (workspace.graph).
+    let graphReady = false
+    try {
+      graphReady = (await window.api.graphStatus(task.projectDir)).built
+    } catch {
+      graphReady = false
+    }
+
     const pane: Pane = {
       id: crypto.randomUUID(),
       wsId,
       cwd,
       title: task.title,
-      autoCmd: buildClaudeCommand(task, model, decisionLog),
+      autoCmd: buildClaudeCommand(task, model, decisionLog, graphReady),
       taskId: task.id,
       taskType: task.taskType,
-      model
+      model,
+      graph: graphReady
     }
     setPanes((prev) => [...prev, pane])
     setFocusedId(pane.id)
@@ -630,7 +659,8 @@ export default function App(): JSX.Element {
       taskId: task.id,
       event: 'start',
       taskType: task.taskType,
-      project: basename(task.projectDir)
+      project: basename(task.projectDir),
+      graph: graphReady
     })
     setTasks((prev) =>
       prev.map((t) =>
@@ -907,7 +937,8 @@ export default function App(): JSX.Element {
           Digit2: 'board',
           Digit3: 'swarm',
           Digit4: 'editor',
-          Digit5: 'analytics'
+          Digit5: 'analytics',
+          Digit6: 'graph'
         }
         const v = views[e.code]
         if (v) {
@@ -1061,6 +1092,13 @@ export default function App(): JSX.Element {
           >
             📈 Verimlilik
           </button>
+          <button
+            className={`tab${view === 'graph' ? ' tab-active' : ''}`}
+            title="Kod bilgi grafiği — ajanlar grep yerine grafı sorgular (Ctrl+6)"
+            onClick={() => setView('graph')}
+          >
+            🕸 Graf
+          </button>
         </nav>
 
         <div className="toolbar-actions">
@@ -1144,7 +1182,8 @@ export default function App(): JSX.Element {
                   taskId: pane.taskId,
                   taskType: pane.taskType,
                   project: basename(pane.cwd),
-                  model: pane.model
+                  model: pane.model,
+                  graph: pane.graph
                 }}
                 theme={theme}
                 hidden={pane.wsId !== activeWsId}
@@ -1215,6 +1254,9 @@ export default function App(): JSX.Element {
           projectDir={projectDir}
           onOpenConfig={openFile}
         />
+
+        {/* Kod bilgi grafiği (graphify) — ajan keşfinin ucuz yolu. */}
+        <GraphView visible={view === 'graph'} projectDir={projectDir} />
       </div>
 
       {/* Kişisel koçluk kartları — yalnızca bu makinenin kullanıcısına. */}

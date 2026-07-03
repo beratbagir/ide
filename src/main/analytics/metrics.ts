@@ -1,6 +1,7 @@
 import type {
   AiChangeRow,
   DashboardData,
+  GraphAbRow,
   IncidentRow,
   MetricCardData,
   TaskTypeRow,
@@ -284,6 +285,25 @@ export function aiChanges(db: AnalyticsDb, limit = 20): AiChangeRow[] {
     }))
 }
 
+/**
+ * Graf A/B (graphify.md §7): "görev başına istek başına girdi token'ı",
+ * graf açık ve kapalı görevlerde — özelliğin kazancı kendi verimizle ölçülür.
+ */
+export function graphAb(db: AnalyticsDb, sinceMs: number): GraphAbRow[] {
+  const rows = db.all<{ graph: number; tasks: number; ipr: number | null }>(
+    `SELECT graph, COUNT(*) AS tasks, AVG(input_tokens * 1.0 / requests) AS ipr
+     FROM task_rollup
+     WHERE started_at >= ? AND requests > 0
+     GROUP BY graph ORDER BY graph`,
+    [sinceMs]
+  )
+  return rows.map((r) => ({
+    graph: r.graph === 1,
+    tasks: r.tasks,
+    inputPerRequest: r.ipr
+  }))
+}
+
 export function median(values: number[]): number | null {
   if (values.length === 0) return null
   const s = [...values].sort((a, b) => a - b)
@@ -445,6 +465,7 @@ export function buildDashboard(
     byTaskType: taskTypeRows(db, sinceMs),
     aiChanges: aiChanges(db),
     incidents: extras.incidents,
+    graphAb: graphAb(db, Date.now() - 28 * 86400_000),
     opportunity: findOpportunity(cards, outcomes.abandonedShare),
     collector: extras.collector,
     configPath: extras.configPath

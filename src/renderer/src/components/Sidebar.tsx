@@ -44,8 +44,17 @@ export function Sidebar({
     policy: false,
     prompts: false,
     tree: true,
-    git: false
+    git: false,
+    graph: false
   })
+  const [graphSnippet, setGraphSnippet] = useState<string | null>(null)
+
+  // Graf raporu özeti — bölüm açıldığında tembelce yüklenir.
+  useEffect(() => {
+    if (open.graph && projectDir) {
+      void window.api.graphReport(projectDir).then(setGraphSnippet)
+    }
+  }, [open.graph, projectDir])
   const toggleSection = (key: string): void =>
     setOpen((prev) => ({ ...prev, [key]: !prev[key] }))
 
@@ -279,6 +288,25 @@ export function Sidebar({
             </div>
           ))
         )}
+      </div>
+
+      <div className="sidebar-section sidebar-graph">
+        <header className="sidebar-header">
+          <span
+            className="sidebar-toggle"
+            onClick={() => toggleSection('graph')}
+            title="graphify-out/GRAPH_REPORT.md — anahtar kavramlar ve şaşırtıcı bağlantılar"
+          >
+            <span className="sidebar-chevron">{open.graph ? '▾' : '▸'}</span>
+            🕸 Graf raporu
+          </span>
+        </header>
+        {open.graph &&
+          (graphSnippet ? (
+            <pre className="graph-snippet">{graphSnippet}</pre>
+          ) : (
+            <div className="git-empty">Henüz rapor yok — Graf sekmesinden kur (Ctrl+6).</div>
+          ))}
       </div>
 
       <div className="sidebar-section sidebar-git">

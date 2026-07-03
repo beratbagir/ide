@@ -435,6 +435,34 @@ export function AnalyticsDashboard({ visible, projectDir, onOpenConfig }: Props)
         </section>
       )}
 
+      {data && data.graphAb.length > 0 && (
+        <section className="analytics-table-wrap">
+          <h3>Graf A/B — istek başına girdi token&apos;ı (son 28 gün, görev bazında)</h3>
+          <table className="analytics-table">
+            <thead>
+              <tr>
+                <th>Kod grafiği</th>
+                <th>Görev</th>
+                <th>İstek başına girdi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.graphAb.map((r) => (
+                <tr key={String(r.graph)}>
+                  <td>{r.graph ? '🕸 açık' : 'kapalı'}</td>
+                  <td>{r.tasks}</td>
+                  <td>{r.inputPerRequest === null ? '—' : compact(r.inputPerRequest)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="health-hint">
+            Graf açıkken bu sayının düşmesi beklenir — ajan grep yerine grafı sorguladığında
+            keşif için taşınan bağlam küçülür. Kanıtı kendi verinle gör.
+          </p>
+        </section>
+      )}
+
       <section className="analytics-table-wrap">
         <div className="health-head">
           <h3>Cache / bağlam sağlığı</h3>

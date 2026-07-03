@@ -13,6 +13,8 @@ import {
   type FileWriteResult,
   type FsEntry,
   type GitInfo,
+  type GraphProgressPayload,
+  type GraphStatus,
   type PtyCreateOptions,
   type PtyDataPayload,
   type PtyExitPayload,
@@ -154,6 +156,28 @@ const api = {
 
   cacheHealth: (projectDir: string): Promise<CacheHealthResult> =>
     ipcRenderer.invoke(IPC.CACHE_HEALTH, projectDir),
+
+  // ── Kod bilgi grafiği (graphify) ──────────────────
+
+  graphStatus: (projectDir: string): Promise<GraphStatus> =>
+    ipcRenderer.invoke(IPC.GRAPH_STATUS, projectDir),
+
+  graphBuild: (projectDir: string, update: boolean): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke(IPC.GRAPH_BUILD, { projectDir, update }),
+
+  graphInstall: (): Promise<{ ok: boolean; log: string }> =>
+    ipcRenderer.invoke(IPC.GRAPH_INSTALL),
+
+  graphReport: (projectDir: string): Promise<string | null> =>
+    ipcRenderer.invoke(IPC.GRAPH_REPORT, projectDir),
+
+  graphSetDocs: (on: boolean): Promise<void> => ipcRenderer.invoke(IPC.GRAPH_SET_DOCS, on),
+
+  onGraphProgress: (cb: (p: GraphProgressPayload) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, p: GraphProgressPayload): void => cb(p)
+    ipcRenderer.on(IPC.GRAPH_PROGRESS, listener)
+    return () => ipcRenderer.removeListener(IPC.GRAPH_PROGRESS, listener)
+  },
 
   ciStatus: (projectDir: string, branch: string): Promise<CiStatus> =>
     ipcRenderer.invoke(IPC.CI_STATUS, { projectDir, branch }),

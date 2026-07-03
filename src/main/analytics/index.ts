@@ -131,6 +131,8 @@ export class AnalyticsService {
       `department=${safe(id.department || '-')}`
     ]
     if (t?.project) attrs.push(`workspace.project=${safe(t.project)}`)
+    // Graf A/B etiketi (graphify.md §7): kazanç kendi telemetrimizle kanıtlanır.
+    attrs.push(`workspace.graph=${t?.graph ? '1' : '0'}`)
     if (t?.taskId) {
       attrs.push(`workspace.task_id=${safe(t.taskId)}`)
       if (t.taskType) this.taskTypes.set(t.taskId, t.taskType)
@@ -293,6 +295,9 @@ export class AnalyticsService {
         case 'start':
           if (ev.taskType) this.taskTypes.set(ev.taskId, ev.taskType)
           this.db.ensureTask(ev.taskId, userId, ev.taskType ?? '', ev.project ?? '')
+          if (ev.graph) {
+            this.db.run(`UPDATE task_rollup SET graph = 1 WHERE task_id = ?`, [ev.taskId])
+          }
           break
         case 'cancel':
           this.db.ensureTask(ev.taskId, userId, this.taskTypes.get(ev.taskId) ?? '', ev.project ?? '')
@@ -419,6 +424,7 @@ export class AnalyticsService {
         byTaskType: [],
         aiChanges: [],
         incidents: [],
+        graphAb: [],
         opportunity: null,
         collector: {
           running: false,
