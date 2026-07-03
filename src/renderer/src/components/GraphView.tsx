@@ -135,7 +135,7 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
             </button>
             <label
               className="task-form-check"
-              title="Doküman/PDF/görsel çıkarımı modele gider ve token harcar (claude-cli backend — API anahtarı yok). Varsayılan kapalı."
+              title="Doküman/PDF/görsel çıkarımı modele gider ve token harcar; ajan oturumunda /graphify --update ile çalışır (kullanıcının aboneliği — API anahtarı yok). Varsayılan kapalı."
             >
               <input
                 type="checkbox"
@@ -144,7 +144,7 @@ export function GraphView({ visible, projectDir }: Props): JSX.Element {
                   void window.api.graphSetDocs(e.target.checked).then(refresh)
                 }
               />
-              Doküman çıkarımı (token harcar — opt-in)
+              Doküman çıkarımı — ajanla, opt-in (token harcar)
             </label>
             {status.built && status.lastBuildAt && (
               <span className="graph-meta">
