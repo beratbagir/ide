@@ -3,10 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- frame-src file: → graphify'ın yerelde ürettiği graph.html gömülür -->
+    <!-- frame-src graphviz: → graf görselleştirmesi özel protokolden gömülür
+         (http sayfadan file:// iframe engellendiği için) -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' file:"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' graphviz:"
     />
     <title>Agent Workspace</title>
   </head>

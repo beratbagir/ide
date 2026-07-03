@@ -5,7 +5,7 @@ import os from 'os'
 import { PtyManager } from './ptyManager'
 import { AnalyticsService } from './analytics'
 import { scanCacheHealth } from './analytics/cachehealth'
-import { GraphService } from './graph'
+import { GraphService, registerGraphProtocol, registerGraphScheme } from './graph'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import {
@@ -36,6 +36,9 @@ const MAX_EDIT_SIZE = 1.5 * 1024 * 1024 // editörde açılabilecek en büyük d
 const manager = new PtyManager()
 let analytics: AnalyticsService | null = null
 let graph: GraphService | null = null
+
+// Şema ayrıcalığı app hazır olmadan önce kaydedilmeli.
+registerGraphScheme()
 
 function boundsFile(): string {
   return join(app.getPath('userData'), 'window.json')
@@ -106,6 +109,7 @@ app.whenReady().then(() => {
 
   // Kod bilgi grafiği (graphify) — tüm çağrılar wrapper'dan geçer.
   graph = new GraphService(app.getPath('userData'))
+  registerGraphProtocol()
 
   ipcMain.handle(IPC.PTY_CREATE, (_e, opts: PtyCreateOptions) => manager.create(opts))
   ipcMain.on(IPC.PTY_WRITE, (_e, { id, data }: { id: string; data: string }) =>

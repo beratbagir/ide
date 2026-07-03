@@ -502,6 +502,9 @@ export interface GraphStatus {
   built: boolean
   lastBuildAt: number | null
   htmlPath: string | null
+  /** Gömülü görünüm adresi (graphviz:// protokolü) — file:// iframe'i
+   *  http sayfadan engellendiği için özel protokolden servis edilir. */
+  frameUrl: string | null
   mcpConfigured: boolean
   /** Doküman/PDF çıkarımı (token harcar) açık mı? */
   docExtraction: boolean
