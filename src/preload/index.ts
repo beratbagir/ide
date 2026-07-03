@@ -170,3 +170,9 @@ const api = {
 export type Api = typeof api
 
 contextBridge.exposeInMainWorld('api', api)
+
+// Platformu DOM'a ilk boyamadan önce işle — pencere kontrol köşeleri
+// (macOS sol üst / Windows sağ üst) CSS'te daha React açılmadan boşalır.
+window.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.dataset.platform = process.platform
+})
