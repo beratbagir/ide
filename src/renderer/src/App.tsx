@@ -333,11 +333,16 @@ export default function App(): JSX.Element {
     })
     // graphify: proje açılınca grafı arka planda otomatik kur — kod-only
     // (yerel AST, token sıfır); graphify yoksa sessizce geçilir.
-    void window.api.graphStatus(projectDir).then((st) => {
-      if (alive && st.graphifyOk && st.autoBuild && !st.built && !st.building) {
-        void window.api.graphBuild(projectDir, false)
+    // Korkuluk: ev dizini "proje" ise otomatik TARAMA yok (koca ~ klasörü) —
+    // kullanıcı Graf sekmesinden elle başlatabilir.
+    void Promise.all([window.api.graphStatus(projectDir), window.api.homeDir()]).then(
+      ([st, home]) => {
+        if (projectDir === home) return
+        if (alive && st.graphifyOk && st.autoBuild && !st.built && !st.building) {
+          void window.api.graphBuild(projectDir, false)
+        }
       }
-    })
+    )
     return () => {
       alive = false
     }

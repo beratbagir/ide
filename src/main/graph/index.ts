@@ -17,19 +17,21 @@ const EXE = process.platform === 'win32' ? '.exe' : ''
 // İLKE: yeniden yazma, entegre et — TÜM graphify çağrıları bu wrapper'dan
 // geçer, sürüm pin'lidir, araç ileride değiştirilebilir kalır.
 //
-// Doğrulanmış gerçekler (README, v0.9.5):
+// Doğrulanmış gerçekler (kurulu CLI v0.9.5'in --help çıktısından; README
+// yüzeysel kalıyor, gerçek sözdizimi bu):
 //  • PyPI paketi `graphifyy`, CLI komutu `graphify`; Python 3.10+ ister.
-//  • Çıkarım: `graphify extract <dizin>` — kod, yerel AST (tree-sitter) ile
-//    TOKEN HARCAMADAN işlenir; doküman/PDF/görsel LLM ister.
-//  • Backend seçimi `--backend` (claude-cli = kullanıcının Claude Code
-//    aboneliği, API anahtarı yok). Kod-only flag YOK → doküman çıkarımı
-//    kapalıyken --backend hiç verilmez (LLM'siz = yalnızca AST).
-//  • Artımlı: `--update`. Çıktılar: graphify-out/{graph.html,
-//    GRAPH_REPORT.md, graph.json}.
+//  • KOD grafiği: `graphify update <dizin>` — "re-extract code files and
+//    update the graph (no LLM needed)"; graf yoksa da kurar. Yerel AST
+//    (tree-sitter), TOKEN SIFIR. Çıktılar: graphify-out/{graph.html,
+//    GRAPH_REPORT.md, graph.json, manifest.json}.
+//  • `extract` diye bir komut YOK (ilk sürümdeki hata buydu — çıkış 1).
+//  • Doküman/PDF çıkarımı CLI'dan değil, ajan içindeki /graphify
+//    becerisinden yapılır (`graphify install` beceriyi Claude Code'a
+//    kaydeder) → opt-in, kullanıcının aboneliğiyle; API anahtarı yok.
 //  • MCP stdio: `python -m graphify.serve graphify-out/graph.json`
-//    (araçlar: query_graph, get_node, get_neighbors, shortest_path…).
-//  • Hook: `graphify hook install` — commit'te yeniden kurar; graph.json
-//    için union-merge önerilir.
+//    (modül pip --user kurulumunda da python3'ten import edilebilir).
+//  • Hook: `graphify hook install` — post-commit/post-checkout kurar;
+//    graph.json union-merge driver'ı da bununla gelir.
 
 /** Pin'li sürüm — bilinçli olarak sabit; config'ten ezilebilir. */
 const PINNED_VERSION = '0.9.5'
@@ -337,20 +339,17 @@ export class GraphService {
   }
 
   /**
-   * Grafı arka planda kurar/günceller. Varsayılan: yalnızca kod (yerel AST,
-   * token SIFIR). Doküman çıkarımı config'te açıksa --backend claude-cli
-   * eklenir (kullanıcının aboneliği; API anahtarı yok).
+   * Grafı arka planda kurar/günceller. `update <dizin>` hem ilk kurulumu
+   * hem artımlı güncellemeyi yapar — yalnızca kod, yerel AST, token SIFIR.
+   * (Doküman/PDF çıkarımı ajan içindeki /graphify becerisiyle, opt-in.)
    */
-  async build(projectDir: string, update: boolean): Promise<{ ok: boolean; error?: string }> {
+  async build(projectDir: string, _update: boolean): Promise<{ ok: boolean; error?: string }> {
     if (this.builds.has(projectDir)) return { ok: false, error: 'Bu projede kurulum zaten sürüyor.' }
     const det = await this.detect()
     const bin = await this.resolveBin()
     if (!det.graphifyOk || !bin) return { ok: false, error: 'graphify kurulu değil.' }
 
-    const cfg = this.config()
-    const args = ['extract', '.']
-    if (update) args.push('--update')
-    if (cfg.docExtraction) args.push('--backend', 'claude-cli')
+    const args = ['update', '.']
 
     const proc = spawn(bin, args, {
       cwd: projectDir,
