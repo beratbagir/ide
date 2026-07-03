@@ -41,7 +41,13 @@ export const IPC = {
   ANALYTICS_TASK_EVENT: 'analytics:taskEvent',
   ANALYTICS_INFO: 'analytics:info',
   AUDIT_EXPORT: 'analytics:auditExport',
-  CACHE_HEALTH: 'analytics:cacheHealth'
+  CACHE_HEALTH: 'analytics:cacheHealth',
+  GRAPH_STATUS: 'graph:status',
+  GRAPH_BUILD: 'graph:build',
+  GRAPH_INSTALL: 'graph:install',
+  GRAPH_REPORT: 'graph:report',
+  GRAPH_SET_DOCS: 'graph:setDocs',
+  GRAPH_PROGRESS: 'graph:progress'
 } as const
 
 export interface PtyCreateOptions {
@@ -63,6 +69,8 @@ export interface PtyTelemetry {
   project?: string
   /** Ajan için seçilen/zorlanan model (denetim izi için). */
   model?: string
+  /** Projede kod grafiği hazır mı? → workspace.graph etiketi (A/B ölçümü). */
+  graph?: boolean
 }
 
 export interface PtyDataPayload {
@@ -372,6 +380,8 @@ export interface AnalyticsTaskEvent {
   event: 'start' | 'cancel' | 'merge' | 'abandon'
   taskType?: TaskType
   project?: string
+  /** Görev, kod grafiği hazır bir projede mi başladı? (A/B ölçümü) */
+  graph?: boolean
 }
 
 /** Bir günlük trend noktası. */
@@ -431,6 +441,8 @@ export interface DashboardData {
   aiChanges: AiChangeRow[]
   /** D3 — merge sonrası bağlanan olaylar. */
   incidents: IncidentRow[]
+  /** Graf A/B: istek başına girdi, graf açık/kapalı görevlerde. */
+  graphAb: GraphAbRow[]
   /** "Ortak bir düzeltme nerede işe yarar" vurgusu (sistemik öneri). */
   opportunity: { metric: string; message: string } | null
   collector: {
@@ -476,6 +488,40 @@ export interface CacheHealthResult {
   ok: boolean
   scanned: string[]
   findings: CacheHealthFinding[]
+}
+
+// ── Kod bilgi grafiği (graphify) ────────────────────
+
+export interface GraphStatus {
+  pythonOk: boolean
+  pythonVersion: string
+  graphifyOk: boolean
+  graphifyVersion: string
+  pinnedVersion: string
+  building: boolean
+  built: boolean
+  lastBuildAt: number | null
+  htmlPath: string | null
+  mcpConfigured: boolean
+  /** Doküman/PDF çıkarımı (token harcar) açık mı? */
+  docExtraction: boolean
+  autoBuild: boolean
+  /** Kullanılamıyorsa nedeni (Python yok / graphify kurulu değil). */
+  reason?: string
+}
+
+export interface GraphProgressPayload {
+  projectDir: string
+  line: string
+  done: boolean
+  ok: boolean
+}
+
+/** Graf A/B karşılaştırması — istek başına girdi token'ı (görev bazında). */
+export interface GraphAbRow {
+  graph: boolean
+  tasks: number
+  inputPerRequest: number | null
 }
 
 /** Analitik katmanının kimlik/durum bilgisi (durum çubuğu vs. için). */

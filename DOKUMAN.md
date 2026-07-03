@@ -259,6 +259,24 @@ dal + merge (PR) olarak teslim edildi:
 | #14 | **D2 Git host + CI** | gh CLI ile PR aç + kartta PR/CI rozeti; policy `ciGate` → başarısız CI kapıyı düşürür. |
 | #15 | **D3 Olay bağı** | Sentry-uyumlu kaynaktan merge sonrası ilk-görülen olaylar; dosya-yolu eşleşmesi güçlü bağ; panoda tablo + denetim sinyali. |
 
+### Aşama 9 — graphify: kod bilgi grafiği ✅
+Kod tabanı, ajanların grep yerine sorguladığı bir bilgi grafiğine çevrildi
+(bkz. `graphify.md`; araç: MIT lisanslı `github.com/safishamsi/graphify`,
+PyPI `graphifyy`, pin: 0.9.5). *(Teslim edildi: tüm çağrılar `src/main/graph/`
+wrapper'ından geçer (araç değiştirilebilir); Python 3.10+ tespiti — yoksa
+özellik zarifçe "kullanılamıyor", tek tık kurulum (uv→pipx→pip, pin'li).
+Graf, proje açılınca arka planda kod-only kurulur: yerel AST (tree-sitter),
+TOKEN SIFIR; doküman/PDF çıkarımı opt-in (config) ve `--backend claude-cli`
+ile kullanıcının aboneliğinden — API anahtarı yok. İlk kurulumdan sonra:
+`graphify hook install` (commit'te otomatik güncelleme), `.gitattributes`'a
+graph.json union-merge, projenin `.mcp.json`'ına graphify MCP sunucusu
+(query_graph / get_neighbors / shortest_path) — ajan talimatına "önce grafı
+sorgula" notu eklenir. UI: 🕸 Graf sekmesi (Ctrl+6) graph.html'i gömer +
+ilerleme günlüğü; kenar çubuğunda GRAPH_REPORT.md özeti. Kazanç ölçümü:
+telemetriye `workspace.graph` etiketi — Verimlilik panosunda "Graf A/B"
+tablosu, istek başına girdi token'ını graf açık/kapalı görevlerde kıyaslar.
+`graphify-out/` git ile ekipçe paylaşılır.)*
+
 ---
 
 ## 8. Proje yapısı

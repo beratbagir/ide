@@ -154,6 +154,12 @@ export class AnalyticsDb {
     this.db.exec('PRAGMA journal_mode = WAL;')
     this.db.exec('PRAGMA synchronous = NORMAL;')
     this.db.exec(SCHEMA)
+    // Göç: graf A/B etiketi (graphify entegrasyonu) — kolon yoksa ekle.
+    try {
+      this.db.exec(`ALTER TABLE task_rollup ADD COLUMN graph INTEGER NOT NULL DEFAULT 0`)
+    } catch {
+      /* kolon zaten var */
+    }
   }
 
   close(): void {

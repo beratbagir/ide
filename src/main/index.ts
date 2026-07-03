@@ -5,6 +5,7 @@ import os from 'os'
 import { PtyManager } from './ptyManager'
 import { AnalyticsService } from './analytics'
 import { scanCacheHealth } from './analytics/cachehealth'
+import { GraphService } from './graph'
 import { loadState, saveState } from './store'
 import { gitInfo, gitShowHead, statusFiles, worktreeAdd, worktreeList, worktreeRemove } from './git'
 import {
@@ -34,6 +35,7 @@ const MAX_EDIT_SIZE = 1.5 * 1024 * 1024 // editörde açılabilecek en büyük d
 
 const manager = new PtyManager()
 let analytics: AnalyticsService | null = null
+let graph: GraphService | null = null
 
 function boundsFile(): string {
   return join(app.getPath('userData'), 'window.json')
@@ -74,6 +76,7 @@ function createWindow(): void {
   })
 
   manager.attachWindow(win)
+  graph?.attachWindow(win)
   win.on('ready-to-show', () => win.show())
 
   // Pencere kapanırken konum/boyutu senkron kaydet (async yazma quit'e yetişmeyebilir).
@@ -100,6 +103,9 @@ app.whenReady().then(() => {
   analytics = new AnalyticsService(app.getPath('userData'))
   void analytics.start()
   manager.setEnvProvider((opts) => analytics?.telemetryEnv(opts.telemetry) ?? {})
+
+  // Kod bilgi grafiği (graphify) — tüm çağrılar wrapper'dan geçer.
+  graph = new GraphService(app.getPath('userData'))
 
   ipcMain.handle(IPC.PTY_CREATE, (_e, opts: PtyCreateOptions) => manager.create(opts))
   ipcMain.on(IPC.PTY_WRITE, (_e, { id, data }: { id: string; data: string }) =>
@@ -314,6 +320,24 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.ANALYTICS_INFO, () => analytics?.info())
   ipcMain.handle(IPC.CACHE_HEALTH, (_e, projectDir: string) => scanCacheHealth(projectDir))
 
+  // Kod bilgi grafiği (graphify wrapper'ı).
+  ipcMain.handle(IPC.GRAPH_STATUS, (_e, projectDir: string) => graph?.status(projectDir))
+  ipcMain.handle(
+    IPC.GRAPH_BUILD,
+    async (_e, { projectDir, update }: { projectDir: string; update: boolean }) => {
+      const res = await graph?.build(projectDir, update)
+      analytics?.audit('graph_build', { project: projectDir, update, ok: res?.ok ?? false })
+      return res
+    }
+  )
+  ipcMain.handle(IPC.GRAPH_INSTALL, async () => {
+    const res = await graph?.install()
+    analytics?.audit('graph_install', { ok: res?.ok ?? false })
+    return res
+  })
+  ipcMain.handle(IPC.GRAPH_REPORT, (_e, projectDir: string) => graph?.reportSnippet(projectDir))
+  ipcMain.handle(IPC.GRAPH_SET_DOCS, (_e, on: boolean) => graph?.setDocExtraction(on))
+
   // C3 — denetim izini JSONL olarak dışa aktar (kaydetme diyaloğuyla).
   ipcMain.handle(IPC.AUDIT_EXPORT, async () => {
     if (!analytics) return { ok: false, error: 'Analitik katmanı hazır değil.' }
@@ -345,6 +369,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   manager.killAll()
+  graph?.shutdown()
+  graph = null
   analytics?.shutdown()
   analytics = null
 })
