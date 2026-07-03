@@ -3133,10 +3133,13 @@ body {
   padding: 0 12px;
 }
 
+/* Köşeler pencere kontrollerine aittir — oraya hiçbir UI girmez. */
+html[data-platform='darwin'] .toolbar,
 body[data-platform='darwin'] .toolbar {
-  padding-left: 78px;
+  padding-left: 104px;
 }
 
+html[data-platform='win32'] .toolbar,
 body[data-platform='win32'] .toolbar {
-  padding-right: 145px;
+  padding-right: 160px;
 }
