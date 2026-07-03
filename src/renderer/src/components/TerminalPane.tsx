@@ -16,6 +16,8 @@ interface Props {
   theme: string
   /** Panel başka çalışma alanındayken gizlenir ama pty yaşamaya devam eder. */
   hidden?: boolean
+  /** 3 panelli düzende sonuncusu tam genişliğe yayılır (simetri). */
+  spanFull?: boolean
   focused: boolean
   onFocus: () => void
   onClose: () => void
@@ -100,6 +102,7 @@ export function TerminalPane({
   telemetry,
   theme,
   hidden,
+  spanFull,
   focused,
   onFocus,
   onClose,
@@ -125,7 +128,8 @@ export function TerminalPane({
 
     const term = new Terminal({
       fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
-      fontSize: 13,
+      fontSize: 14,
+      lineHeight: 1.15,
       cursorBlink: true,
       allowProposedApi: true,
       theme: XTERM_THEMES[themeRef.current] ?? XTERM_THEMES.mocha
@@ -199,16 +203,19 @@ export function TerminalPane({
     onFocus()
   }
 
+  // Yol tekrarını azalt: yalnızca son klasör görünür, tamamı tooltip'te.
+  const cwdShort = `…/${cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd}`
+
   return (
     <section
       className={`pane${focused ? ' pane-focused' : ''}`}
-      style={hidden ? { display: 'none' } : undefined}
+      style={hidden ? { display: 'none' } : spanFull ? { gridColumn: '1 / -1' } : undefined}
       onMouseDown={onFocus}
     >
       <header className="pane-header">
         <EditableLabel className="pane-title" value={title} onChange={onRename} />
         <span className="pane-cwd" title={cwd}>
-          {cwd}
+          📁 {cwdShort}
         </span>
         <div className="pane-actions">
           <button className="icon-btn" title="Bu panelde Claude Code başlat" onClick={startClaude}>
