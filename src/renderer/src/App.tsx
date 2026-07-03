@@ -141,6 +141,17 @@ export default function App(): JSX.Element {
   const [editorRequest, setEditorRequest] = useState<EditorRequest | null>(null)
   const [modelPolicy, setModelPolicy] = useState<ModelPolicy | null>(null)
   const [tourDone, setTourDone] = useState(true) // yükleme bitene dek tur gösterme
+  const [moreOpen, setMoreOpen] = useState(false) // "⋯" proje menüsü
+
+  // "⋯" menüsü dışına tıklanınca kapansın.
+  useEffect(() => {
+    if (!moreOpen) return
+    const close = (e: MouseEvent): void => {
+      if (!(e.target as HTMLElement).closest('.more-menu')) setMoreOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [moreOpen])
   const editorSeq = useRef(0)
   const panesRef = useRef<Pane[]>([])
   const tasksRef = useRef<Task[]>([])
@@ -913,7 +924,101 @@ export default function App(): JSX.Element {
         >
           ☰
         </button>
-        <span className="brand">Agent Workspace</span>
+        <span className="brand-mini" title="Agent Workspace">
+          ⚡
+        </span>
+
+        {/* Proje › Alanlar — tek doğruluk kaynağı, tek satır */}
+        <div className="crumbs">
+          <select
+            className="task-form-select project-select"
+            value={activeProjectId}
+            onChange={(e) => switchProject(e.target.value)}
+            title={`Aktif proje — tüm sekmeler buna bakar\nKlasör: ${projectDir}`}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <span className="crumb-sep">›</span>
+          <div className="crumb-tabs">
+            {projectWorkspaces.map((ws) => (
+              <div
+                key={ws.id}
+                className={`ws-tab${ws.id === activeWsId ? ' ws-tab-active' : ''}`}
+                title="Çalışma alanı — bu projedeki bir panel takımı (çift tıkla yeniden adlandır)"
+                onClick={() => switchWorkspace(ws.id)}
+              >
+                <EditableLabel
+                  className="ws-tab-name"
+                  value={ws.name}
+                  onChange={(name) => renameWorkspace(ws.id, name)}
+                />
+                <span className="ws-tab-count">
+                  {panes.filter((p) => p.wsId === ws.id).length}
+                </span>
+                {projectWorkspaces.length > 1 && (
+                  <button
+                    className="icon-btn icon-btn-danger"
+                    title="Çalışma alanını kapat"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      closeWorkspace(ws.id)
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+            <button className="btn ws-add" title="Bu projede yeni çalışma alanı" onClick={addWorkspace}>
+              ＋ Alan
+            </button>
+          </div>
+
+          {/* Nadir proje işlemleri tek menüde — çubuk kalabalık olmasın */}
+          <div className="more-menu">
+            <button
+              className={`icon-btn${moreOpen ? ' btn-toggled' : ''}`}
+              title="Proje işlemleri"
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              ⋯
+            </button>
+            {moreOpen && (
+              <div className="menu-pop">
+                <button
+                  onClick={() => {
+                    setMoreOpen(false)
+                    void addProject()
+                  }}
+                >
+                  ＋ Yeni proje…
+                </button>
+                <button
+                  onClick={() => {
+                    setMoreOpen(false)
+                    void pickFolder()
+                  }}
+                >
+                  📁 Proje klasörünü değiştir…
+                </button>
+                <button
+                  disabled={projects.length <= 1}
+                  onClick={() => {
+                    setMoreOpen(false)
+                    removeProject()
+                  }}
+                >
+                  ✕ Projeyi kapat
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
         <nav className="tabs">
           <button
             className={`tab${view === 'terminals' ? ' tab-active' : ''}`}
@@ -979,82 +1084,6 @@ export default function App(): JSX.Element {
         </div>
       </header>
 
-      {/* Bağlam çubuğu: aktif proje + çalışma alanları tek satırda */}
-      <div className="ws-strip">
-        <div className="ctx-project" title={`Proje klasörü: ${projectDir}`}>
-          <span className="ctx-label">Proje</span>
-          <select
-            className="task-form-select project-select"
-            value={activeProjectId}
-            onChange={(e) => switchProject(e.target.value)}
-            title="Aktif proje — tüm sekmeler bu projeye bakar"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="icon-btn"
-            title="Yeni proje ekle (klasör seç)"
-            onClick={() => void addProject()}
-          >
-            ＋
-          </button>
-          <button
-            className="icon-btn"
-            title="Proje klasörünü değiştir"
-            onClick={() => void pickFolder()}
-          >
-            📁
-          </button>
-          <button
-            className="icon-btn icon-btn-danger"
-            title="Aktif projeyi kapat"
-            disabled={projects.length <= 1}
-            onClick={removeProject}
-          >
-            ✕
-          </button>
-        </div>
-        <span className="ws-strip-sep" />
-        <span className="ws-strip-label" title="Çalışma alanı = bu proje içinde adlandırılmış bir panel takımı">
-          Alanlar
-        </span>
-        {projectWorkspaces.map((ws) => (
-          <div
-            key={ws.id}
-            className={`ws-tab${ws.id === activeWsId ? ' ws-tab-active' : ''}`}
-            onClick={() => switchWorkspace(ws.id)}
-          >
-            <EditableLabel
-              className="ws-tab-name"
-              value={ws.name}
-              onChange={(name) => renameWorkspace(ws.id, name)}
-            />
-            <span className="ws-tab-count">
-              {panes.filter((p) => p.wsId === ws.id).length}
-            </span>
-            {projectWorkspaces.length > 1 && (
-              <button
-                className="icon-btn icon-btn-danger"
-                title="Çalışma alanını kapat"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  closeWorkspace(ws.id)
-                }}
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
-        <button className="btn ws-add" title="Bu projede yeni çalışma alanı" onClick={addWorkspace}>
-          ＋ Alan
-        </button>
-      </div>
-
       <div className="content">
         {sidebarOpen && (
           <Sidebar
@@ -1093,27 +1122,40 @@ export default function App(): JSX.Element {
               </div>
             </div>
           )}
-          {panes.map((pane) => (
-            <TerminalPane
-              key={pane.id}
-              id={pane.id}
-              cwd={pane.cwd}
-              title={pane.title}
-              autoCmd={pane.autoCmd}
-              telemetry={{
-                taskId: pane.taskId,
-                taskType: pane.taskType,
-                project: basename(pane.cwd),
-                model: pane.model
-              }}
-              theme={theme}
-              hidden={pane.wsId !== activeWsId}
-              focused={pane.id === focusedId}
-              onFocus={() => setFocusedId(pane.id)}
-              onClose={() => closePane(pane.id)}
-              onRename={(title) => renamePane(pane.id, title)}
-            />
-          ))}
+          {panes.map((pane) => {
+            // Simetri: 3 panelde sonuncusu tam genişliğe yayılır —
+            // sağ altta koca boşluk kalmaz (bkz. TALIMAT-arayuz §3).
+            const vIdx = visiblePanes.findIndex((p) => p.id === pane.id)
+            const spanFull = visiblePanes.length === 3 && vIdx === 2
+            return (
+              <TerminalPane
+                key={pane.id}
+                id={pane.id}
+                cwd={pane.cwd}
+                title={pane.title}
+                autoCmd={pane.autoCmd}
+                telemetry={{
+                  taskId: pane.taskId,
+                  taskType: pane.taskType,
+                  project: basename(pane.cwd),
+                  model: pane.model
+                }}
+                theme={theme}
+                hidden={pane.wsId !== activeWsId}
+                spanFull={spanFull}
+                focused={pane.id === focusedId}
+                onFocus={() => setFocusedId(pane.id)}
+                onClose={() => closePane(pane.id)}
+                onRename={(title) => renamePane(pane.id, title)}
+              />
+            )
+          })}
+          {/* Boş ızgara hücresi israf değil, davet: düşük vurgulu yeni panel. */}
+          {visiblePanes.length === 5 && (
+            <button className="pane-invite" onClick={addPane} title="Yeni terminal paneli">
+              ＋ yeni panel
+            </button>
+          )}
         </main>
 
         {view === 'board' && (

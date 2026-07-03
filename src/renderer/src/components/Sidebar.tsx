@@ -38,11 +38,13 @@ export function Sidebar({
   const [policy, setPolicy] = useState<ProjectPolicyView | null>(null)
   // Katlanabilir bölümler — güç kullanıcı bölümleri kapalı başlar,
   // dosya ağacı nefes alır (anlaşılırlık > yoğunluk).
+  // Aşamalı gösterim: varsayılanda yalnızca DOSYALAR açık —
+  // ikincil bölümler tek satırlık katlı başlıklar (TALIMAT-arayuz §2).
   const [open, setOpen] = useState<Record<string, boolean>>({
     policy: false,
     prompts: false,
     tree: true,
-    git: true
+    git: false
   })
   const toggleSection = (key: string): void =>
     setOpen((prev) => ({ ...prev, [key]: !prev[key] }))
