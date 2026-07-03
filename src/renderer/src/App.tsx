@@ -292,6 +292,12 @@ export default function App(): JSX.Element {
     })
   }, [tasks, swarms, theme, sidebarOpen, tourDone, activeProjectId, projects, workspaces, panes])
 
+  // Platformu gövdeye işle — pencere kontrol boşlukları CSS'te buna bakar
+  // (macOS: trafik ışıkları SOLDA; Windows: overlay SAĞDA).
+  useEffect(() => {
+    document.body.dataset.platform = window.api.platform
+  }, [])
+
   // Temayı gövdeye uygula (CSS değişkenleri [data-theme] ile değişir)
   // ve pencere kontrol düğmelerinin rengini eşle.
   useEffect(() => {
