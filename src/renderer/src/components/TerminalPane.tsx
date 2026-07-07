@@ -151,9 +151,11 @@ export function TerminalPane({
         telemetry: telemetryRef.current
       })
       .then(() => {
-        // Otomatik komut: kabuğun açılması için kısa bir pay bırak.
+        // Otomatik komut: kabuk açılışı (nvm yüklemesi dahil) bu makinede
+        // ~4 sn sürebiliyor; erken yazılan metni açılış script'leri yutuyor.
+        // Komut zaten kısa (prompt dosyada) — bekleme payı cömert tutuldu.
         if (autoCmd) {
-          autoCmdTimer = setTimeout(() => window.api.ptyWrite(id, autoCmd + '\r'), 600)
+          autoCmdTimer = setTimeout(() => window.api.ptyWrite(id, autoCmd + '\r'), 5000)
         }
       })
 

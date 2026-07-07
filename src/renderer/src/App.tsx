@@ -93,16 +93,11 @@ function safeModel(m: string): string {
 }
 
 /**
- * Görev metninden, role göre çerçevelenmiş ve PowerShell'de güvenli bir
- * `claude '<prompt>'` komutu üretir. Tek tırnak içinde her şey literaldir;
- * içerideki tek tırnaklar ikilenir.
+ * Görev metninden, role göre çerçevelenmiş ajan PROMPT'unu üretir.
+ * Prompt terminale yazılmaz — dosyaya kaydedilir ve panele yalnızca kısa
+ * bir `claude "$(cat <dosya>)"` komutu gönderilir; uzunluk sorunu olmaz.
  */
-function buildClaudeCommand(
-  task: Task,
-  model?: string,
-  decisionLog?: string,
-  graphReady?: boolean
-): string {
+function buildClaudePrompt(task: Task, decisionLog?: string, graphReady?: boolean): string {
   let text = `${task.title}${task.description ? ' — ' + task.description : ''}`
 
   if (task.role === 'builder') {
@@ -130,9 +125,7 @@ function buildClaudeCommand(
     text += ` ORTAK PANO: ${task.boardPath} — bu dosya, swarm'daki diğer ajanlarla ortak bülten panonuzdur ve worktree'nin dışındadır. İşe başlamadan önce oku; diğerlerini ilgilendiren kararlarını (arayüzler, adlandırmalar, varsayımlar) ve önemli bulgularını kendi görev adınla dosyanın SONUNA ekle; çalışırken ara ara tekrar oku. Bu dosya, dosya sahipliği kuralından muaftır.`
   }
 
-  const prompt = text.replace(/\r?\n/g, ' ').replace(/'/g, "''")
-  const modelArg = model ? ` --model ${safeModel(model)}` : ''
-  return `claude${modelArg} '${prompt}'`
+  return text
 }
 
 export default function App(): JSX.Element {
@@ -646,12 +639,25 @@ export default function App(): JSX.Element {
       graphReady = false
     }
 
+    // Prompt terminale yazılmaz — dosyaya kaydedilir. Terminale giden komut
+    // prompt uzunluğundan bağımsız kısadır; kırpılma/kaçış derdi biter.
+    // Dosya ev dizini altında tutulur ki worktree'nin git durumunu kirletmesin.
+    const promptText = buildClaudePrompt(task, decisionLog, graphReady)
+    const home = await window.api.homeDir()
+    const promptPath = `${home}/.agent-workspace/auto-prompts/${task.id}.md`
+    const written = await window.api.fsWrite(promptPath, promptText)
+    const modelArg = model ? ` --model ${safeModel(model)}` : ''
+    // Yol tek tırnak içinde: boşluklu dizinlere (Application Support vb.) dayanıklı.
+    const autoCmd = written.ok
+      ? `claude${modelArg} "$(cat '${promptPath}')"`
+      : `claude${modelArg} '${promptText.replace(/\r?\n/g, ' ').replace(/'/g, "''")}'` // dosya yazılamazsa eski yol
+
     const pane: Pane = {
       id: crypto.randomUUID(),
       wsId,
       cwd,
       title: task.title,
-      autoCmd: buildClaudeCommand(task, model, decisionLog, graphReady),
+      autoCmd,
       taskId: task.id,
       taskType: task.taskType,
       model,
