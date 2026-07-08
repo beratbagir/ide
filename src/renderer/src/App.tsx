@@ -44,7 +44,7 @@ interface Pane {
 
 type View = 'terminals' | 'board' | 'swarm' | 'editor' | 'analytics' | 'graph'
 
-const MAX_PANES = 6 // çalışma alanı başına
+const MAX_PANES = 8 // çalışma alanı başına
 const THEMES = [
   { key: 'mocha', label: 'Mocha (koyu)' },
   { key: 'latte', label: 'Latte (açık)' },
@@ -1207,7 +1207,7 @@ export default function App(): JSX.Element {
             )
           })}
           {/* Boş ızgara hücresi israf değil, davet: düşük vurgulu yeni panel. */}
-          {visiblePanes.length === 5 && (
+          {(visiblePanes.length === 5 || visiblePanes.length === 7) && (
             <button className="pane-invite" onClick={addPane} title="Yeni terminal paneli">
               ＋ yeni panel
             </button>
