@@ -4,11 +4,11 @@ import { Board } from './components/Board'
 import { Sidebar } from './components/Sidebar'
 import { SwarmView } from './components/SwarmView'
 import { EditorPanel, type EditorRequest } from './components/EditorPanel'
-import { EditableLabel } from './components/EditableLabel'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { CoachingCards } from './components/CoachingCard'
 import { Onboarding } from './components/Onboarding'
 import { GraphView } from './components/GraphView'
+import swarmistLogo from './assets/swarmist.svg'
 import type { ModelPolicy, Swarm, Task, TaskStatus, TaskType } from '../../shared/ipc'
 
 /** Proje = bir klasör. Her proje birden çok çalışma alanı barındırır. */
@@ -308,10 +308,11 @@ export default function App(): JSX.Element {
   // ve pencere kontrol düğmelerinin rengini eşle.
   useEffect(() => {
     document.body.dataset.theme = theme
+    // Üst çubuk yüzeyiyle (--surface-2) birebir aynı — dikiş izi olmasın.
     const overlay: Record<string, { color: string; symbol: string }> = {
-      mocha: { color: '#1a1a23', symbol: '#e8e8ef' },
+      mocha: { color: '#16161e', symbol: '#e9e9f0' },
       latte: { color: '#e6e9ef', symbol: '#4c4f69' },
-      nord: { color: '#353c4a', symbol: '#d8dee9' }
+      nord: { color: '#333a47', symbol: '#d8dee9' }
     }
     const o = overlay[theme] ?? overlay.mocha
     window.api.setTitlebar(o.color, o.symbol)
@@ -644,7 +645,7 @@ export default function App(): JSX.Element {
     // Dosya ev dizini altında tutulur ki worktree'nin git durumunu kirletmesin.
     const promptText = buildClaudePrompt(task, decisionLog, graphReady)
     const home = await window.api.homeDir()
-    const promptPath = `${home}/.agent-workspace/auto-prompts/${task.id}.md`
+    const promptPath = `${home}/.swarmist/auto-prompts/${task.id}.md`
     const written = await window.api.fsWrite(promptPath, promptText)
     const modelArg = model ? ` --model ${safeModel(model)}` : ''
     // Yol tek tırnak içinde: boşluklu dizinlere (Application Support vb.) dayanıklı.
@@ -898,7 +899,8 @@ export default function App(): JSX.Element {
     if (!task.branch || !task.review?.approve) return
     setMergingId(task.id)
     try {
-      const res = await window.api.mergeTask(task.projectDir, task.branch, task.id)
+      // `task` — Aşama 11: portal kaydı görev tipi/model/kapı alanlarını buradan alır.
+      const res = await window.api.mergeTask(task.projectDir, task.branch, task.id, task)
       if (!res.ok) {
         window.alert(`Merge başarısız:\n${res.error}`)
         return
@@ -965,21 +967,23 @@ export default function App(): JSX.Element {
   return (
     <div className="app">
       <header className="toolbar">
+        {/* Sol bölge: kenar çubuğu anahtarı + marka */}
         <button
-          className={`btn btn-icon${sidebarOpen ? ' btn-toggled' : ''}`}
+          className={`icon-btn tb-icon${sidebarOpen ? ' tb-icon-on' : ''}`}
           title="Kenar çubuğunu aç/kapat"
           onClick={() => setSidebarOpen((v) => !v)}
         >
-          ☰
+          ▤
         </button>
-        <span className="brand-mini" title="Agent Workspace">
-          ⚡
+        <span className="brand" title="Swarmist">
+          <img className="brand-logo" src={swarmistLogo} alt="" />
+          <span className="brand-name">Swarmist</span>
         </span>
 
-        {/* Proje › Alanlar — tek doğruluk kaynağı, tek satır */}
+        {/* Kırıntı: Proje › Çalışma alanı — konum tek yerde okunur */}
         <div className="crumbs">
           <select
-            className="task-form-select project-select"
+            className="select-ghost crumb-project"
             value={activeProjectId}
             onChange={(e) => switchProject(e.target.value)}
             title={`Aktif proje — tüm sekmeler buna bakar\nKlasör: ${projectDir}`}
@@ -991,45 +995,23 @@ export default function App(): JSX.Element {
             ))}
           </select>
           <span className="crumb-sep">›</span>
-          <div className="crumb-tabs">
+          <select
+            className="select-ghost crumb-ws"
+            value={activeWsId}
+            onChange={(e) => switchWorkspace(e.target.value)}
+            title="Aktif çalışma alanı — bu projedeki panel takımı"
+          >
             {projectWorkspaces.map((ws) => (
-              <div
-                key={ws.id}
-                className={`ws-tab${ws.id === activeWsId ? ' ws-tab-active' : ''}`}
-                title="Çalışma alanı — bu projedeki bir panel takımı (çift tıkla yeniden adlandır)"
-                onClick={() => switchWorkspace(ws.id)}
-              >
-                <EditableLabel
-                  className="ws-tab-name"
-                  value={ws.name}
-                  onChange={(name) => renameWorkspace(ws.id, name)}
-                />
-                <span className="ws-tab-count">
-                  {panes.filter((p) => p.wsId === ws.id).length}
-                </span>
-                {projectWorkspaces.length > 1 && (
-                  <button
-                    className="icon-btn icon-btn-danger"
-                    title="Çalışma alanını kapat"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      closeWorkspace(ws.id)
-                    }}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
+              <option key={ws.id} value={ws.id}>
+                {ws.name}
+              </option>
             ))}
-            <button className="btn ws-add" title="Bu projede yeni çalışma alanı" onClick={addWorkspace}>
-              ＋ Alan
-            </button>
-          </div>
+          </select>
 
           {/* Nadir proje işlemleri tek menüde — çubuk kalabalık olmasın */}
           <div className="more-menu">
             <button
-              className={`icon-btn${moreOpen ? ' btn-toggled' : ''}`}
+              className={`icon-btn tb-icon${moreOpen ? ' tb-icon-on' : ''}`}
               title="Proje işlemleri"
               onClick={() => setMoreOpen((v) => !v)}
             >
@@ -1037,6 +1019,14 @@ export default function App(): JSX.Element {
             </button>
             {moreOpen && (
               <div className="menu-pop">
+                <button
+                  onClick={() => {
+                    setMoreOpen(false)
+                    addWorkspace()
+                  }}
+                >
+                  ＋ Yeni çalışma alanı
+                </button>
                 <button
                   onClick={() => {
                     setMoreOpen(false)
@@ -1073,48 +1063,54 @@ export default function App(): JSX.Element {
             title="Ajanların çalıştığı terminal panelleri (Ctrl+1)"
             onClick={() => setView('terminals')}
           >
-            ▣ Terminaller
+            <span className="tab-ico">▣</span>
+            <span className="tab-label">Terminaller</span>
           </button>
           <button
             className={`tab${view === 'board' ? ' tab-active' : ''}`}
             title="Görev panosu — görev tanımla, ajana ver, incele, birleştir (Ctrl+2)"
             onClick={() => setView('board')}
           >
-            📋 Pano
+            <span className="tab-ico">📋</span>
+            <span className="tab-label">Pano</span>
           </button>
           <button
             className={`tab${view === 'swarm' ? ' tab-active' : ''}`}
             title="Çoklu ajan: misyonu böl, paralel çalıştır (Ctrl+3)"
             onClick={() => setView('swarm')}
           >
-            🐝 Swarm
+            <span className="tab-ico">🐝</span>
+            <span className="tab-label">Swarm</span>
           </button>
           <button
             className={`tab${view === 'editor' ? ' tab-active' : ''}`}
             title="Hafif editör ve diff görünümü (Ctrl+4)"
             onClick={() => setView('editor')}
           >
-            ✎ Editör
+            <span className="tab-ico">✎</span>
+            <span className="tab-label">Editör</span>
           </button>
           <button
             className={`tab${view === 'analytics' ? ' tab-active' : ''}`}
             title="Ekip verimlilik metrikleri ve koçluk (Ctrl+5)"
             onClick={() => setView('analytics')}
           >
-            📈 Verimlilik
+            <span className="tab-ico">📈</span>
+            <span className="tab-label">Verimlilik</span>
           </button>
           <button
             className={`tab${view === 'graph' ? ' tab-active' : ''}`}
             title="Kod bilgi grafiği — ajanlar grep yerine grafı sorgular (Ctrl+6)"
             onClick={() => setView('graph')}
           >
-            🕸 Graf
+            <span className="tab-ico">🕸</span>
+            <span className="tab-label">Graf</span>
           </button>
         </nav>
 
         <div className="toolbar-actions">
           <select
-            className="task-form-select"
+            className="select-ghost"
             value={theme}
             onChange={(e) => setTheme(e.target.value)}
             title="Tema"
@@ -1144,6 +1140,22 @@ export default function App(): JSX.Element {
           <Sidebar
             projectDir={projectDir}
             refreshToken={gitRefreshToken}
+            workspaces={projectWorkspaces.map((ws) => ({
+              id: ws.id,
+              name: ws.name,
+              paneCount: panes.filter((p) => p.wsId === ws.id).length,
+              runningCount: tasks.filter(
+                (t) =>
+                  t.status === 'in_progress' &&
+                  t.paneId !== undefined &&
+                  panes.some((p) => p.id === t.paneId && p.wsId === ws.id)
+              ).length
+            }))}
+            activeWsId={activeWsId}
+            onSwitchWs={switchWorkspace}
+            onAddWs={addWorkspace}
+            onRenameWs={renameWorkspace}
+            onCloseWs={closeWorkspace}
             onOpenPane={addPaneAt}
             onOpenFile={openFile}
             onUsePrompt={(path) => void usePromptTemplate(path)}

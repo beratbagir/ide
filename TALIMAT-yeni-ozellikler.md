@@ -127,3 +127,4 @@
 - Her özellik ayrı PR; mevcut Aşama 0–6 ve verimlilik katmanı bozulmadan çalışıyor.
 - Tüm eşik/politika/model kuralları config'ten yönetiliyor; hiçbir yerde mutlak token hedefi veya kişi-sıralaması yok.
 - Kontroller ve koçluk geliştiriciye yardım tonunda; gizlilik korunuyor (prompt içeriği açık onay olmadan loglanmıyor).
+

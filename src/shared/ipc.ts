@@ -47,8 +47,25 @@ export const IPC = {
   GRAPH_INSTALL: 'graph:install',
   GRAPH_REPORT: 'graph:report',
   GRAPH_SET_DOCS: 'graph:setDocs',
-  GRAPH_PROGRESS: 'graph:progress'
+  GRAPH_PROGRESS: 'graph:progress',
+  PORTAL_CONFIG: 'portal:config',
+  PORTAL_STATUS: 'portal:status',
+  PORTAL_FLUSH: 'portal:flush',
+  PORTAL_PING: 'portal:ping'
 } as const
+
+/** Aşama 11 — Kovan portalı durum özeti (token asla dönmez). */
+export interface PortalStatusView {
+  configured: boolean
+  /** Son denemenin sonucu; hiç denenmediyse null. */
+  reachable: boolean | null
+  queued: number
+}
+
+export interface PortalPingResult {
+  ok: boolean
+  message: string
+}
 
 export interface PtyCreateOptions {
   id: string

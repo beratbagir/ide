@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, type Rectangle } from 'electron'
 import { promises as fs, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import os from 'os'
+import icon from '../../resources/icon.png?asset'
 import { PtyManager } from './ptyManager'
 import { AnalyticsService } from './analytics'
 import { scanCacheHealth } from './analytics/cachehealth'
@@ -14,12 +15,22 @@ import {
   mergeTaskBranch,
   planSwarm,
   runReview,
+  summarizeMerge,
   type ReviewArgs
 } from './agents'
 import { ensurePolicyFile, policyView } from './qualitygate'
 import { listPrompts, seedPrompts } from './prompts'
 import { listRecipes } from './recipes'
 import { ensureNotifyConfigFile, sendNotification, type NotifyEvent } from './notify'
+import {
+  ensurePortalConfigFile,
+  flushQueue,
+  loadPortalConfig,
+  portalPing,
+  portalStatus,
+  sendEntry,
+  type PortalEntry
+} from './portal'
 import { ciStatus, createPr } from './cihost'
 import {
   IPC,
@@ -28,10 +39,70 @@ import {
   type FileReadResult,
   type FileWriteResult,
   type FsEntry,
-  type PtyCreateOptions
+  type PtyCreateOptions,
+  type Task
 } from '../shared/ipc'
 
 const MAX_EDIT_SIZE = 1.5 * 1024 * 1024 // editörde açılabilecek en büyük dosya
+
+/** Swarmist görev tipini Kovan'ın kayıt tipine eşler; tanımadığını `chore` sayar. */
+function mapTaskType(t?: string): PortalEntry['type'] {
+  return t === 'feature' || t === 'bugfix' || t === 'refactor' || t === 'chore' ? t : 'chore'
+}
+
+/**
+ * Aşama 11 — merge sonrası kaydı portala gönderir. Hiçbir koşulda throw etmez
+ * ve merge yanıtını bekletmez; çağıran `void` ile bırakır.
+ *
+ * Özet, kullanıcının kendi makinesinde `claude -p --model haiku` ile üretilir
+ * (bkz. DOKUMAN.md §3 — abonelik, API anahtarı değil). Özet üretilemezse
+ * kayıt başlıkla gider, düşürülmez.
+ */
+async function publishToPortal(
+  projectDir: string,
+  branch: string,
+  mergeSha: string,
+  task: Task | undefined,
+  stats: { files: number; insertions: number; deletions: number; changedFiles?: string[] }
+): Promise<void> {
+  try {
+    const userData = app.getPath('userData')
+    const cfg = loadPortalConfig(userData)
+    if (!cfg.enabled || !cfg.url || !cfg.token || !cfg.projectKey) return
+
+    const title = task?.title?.trim() || branch
+    const summary = cfg.aiSummary ? await summarizeMerge(projectDir, mergeSha, title) : ''
+
+    const entry: PortalEntry = {
+      taskId: task?.id,
+      title,
+      summary,
+      type: mapTaskType(task?.taskType),
+      branch,
+      mergeSha,
+      files: stats.files,
+      insertions: stats.insertions,
+      deletions: stats.deletions,
+      changedFiles: stats.changedFiles,
+      model: task?.model || '',
+      gateOk: task?.review?.gate?.ok,
+      reviewNotes: task?.review?.notes ?? '',
+      actor: os.userInfo().username,
+      occurredAt: new Date().toISOString()
+    }
+
+    const res = await sendEntry(userData, entry)
+    // Denetim izine yaz — ham token ASLA detaya girmez.
+    analytics?.audit('portal_send', {
+      mergeSha,
+      ok: res.ok,
+      queued: res.ok ? false : res.queued,
+      reason: res.ok ? undefined : res.reason
+    })
+  } catch (e) {
+    console.warn('[portal] kayıt gönderilemedi:', e instanceof Error ? e.message : e)
+  }
+}
 
 const manager = new PtyManager()
 let analytics: AnalyticsService | null = null
@@ -63,7 +134,8 @@ function createWindow(): void {
     minWidth: 800,
     minHeight: 500,
     show: false,
-    title: 'Agent Workspace',
+    title: 'Swarmist',
+    icon,
     backgroundColor: '#0d0d12',
     // Yerel başlık çubuğu yok — pencere kontrolleri uygulama çubuğuna gömülür.
     // Windows: sağ üstte overlay; macOS: soldaki trafik ışıkları 45px'lik
@@ -102,6 +174,10 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Dev modda dock stok Electron ikonunu gösterir — Swarmist ikonuyla değiştir.
+  // (Paketli uygulamada ikon bundle'dan gelir; bu çağrı orada da zararsızdır.)
+  if (process.platform === 'darwin') app.dock?.setIcon(icon)
+
   // Verimlilik katmanı: gömülü OTLP alıcısı + metrik deposu + koçluk.
   analytics = new AnalyticsService(app.getPath('userData'))
   void analytics.start()
@@ -110,6 +186,9 @@ app.whenReady().then(() => {
   // Kod bilgi grafiği (graphify) — tüm çağrılar wrapper'dan geçer.
   graph = new GraphService(app.getPath('userData'))
   registerGraphProtocol()
+
+  // Aşama 11 — çevrimdışıyken kuyruğa girmiş portal kayıtlarını boşalt.
+  void flushQueue(app.getPath('userData'))
 
   ipcMain.handle(IPC.PTY_CREATE, (_e, opts: PtyCreateOptions) => manager.create(opts))
   ipcMain.on(IPC.PTY_WRITE, (_e, { id, data }: { id: string; data: string }) =>
@@ -247,7 +326,12 @@ app.whenReady().then(() => {
     IPC.TASK_MERGE,
     async (
       _e,
-      { projectDir, branch, taskId }: { projectDir: string; branch: string; taskId?: string }
+      {
+        projectDir,
+        branch,
+        taskId,
+        task
+      }: { projectDir: string; branch: string; taskId?: string; task?: Task }
     ) => {
       const res = await mergeTaskBranch(projectDir, branch, taskId)
       if (res.ok) {
@@ -271,6 +355,17 @@ app.whenReady().then(() => {
           branch,
           mergeSha: res.mergeSha,
           project: projectDir,
+          files: res.files ?? 0,
+          insertions: res.insertions ?? 0,
+          deletions: res.deletions ?? 0,
+          changedFiles: res.changedFiles
+        })
+      }
+
+      // Aşama 11 — Kovan portalına değişiklik kaydı. En-iyi-çaba:
+      // portal kapalı/çökük olsa da merge akışı hiç etkilenmez.
+      if (res.ok && res.mergeSha) {
+        void publishToPortal(projectDir, branch, res.mergeSha, task, {
           files: res.files ?? 0,
           insertions: res.insertions ?? 0,
           deletions: res.deletions ?? 0,
@@ -314,6 +409,12 @@ app.whenReady().then(() => {
     sendNotification(app.getPath('userData'), event, text)
   )
   ipcMain.handle(IPC.NOTIFY_CONFIG, () => ensureNotifyConfigFile(app.getPath('userData')))
+
+  // Aşama 11 — Kovan portalı. Token hiçbir kanaldan renderer'a dönmez.
+  ipcMain.handle(IPC.PORTAL_CONFIG, () => ensurePortalConfigFile(app.getPath('userData')))
+  ipcMain.handle(IPC.PORTAL_STATUS, () => portalStatus(app.getPath('userData')))
+  ipcMain.handle(IPC.PORTAL_FLUSH, () => flushQueue(app.getPath('userData')))
+  ipcMain.handle(IPC.PORTAL_PING, () => portalPing(app.getPath('userData')))
 
   ipcMain.handle(IPC.ANALYTICS_DASHBOARD, () => analytics?.dashboard())
   ipcMain.handle(IPC.ANALYTICS_CARDS, () => analytics?.cards() ?? [])

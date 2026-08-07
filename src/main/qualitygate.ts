@@ -283,7 +283,7 @@ export async function runQualityGate(worktreePath: string, projectDir: string): 
 // JSON yorum desteklemediği için açıklamalar "_aciklama" alanlarında.
 const DEFAULT_POLICY = {
   _aciklama: [
-    'Proje politikası / tanımı-bitmiş (DoD) — Agent Workspace kalite kapısı bunu okur.',
+    'Proje politikası / tanımı-bitmiş (DoD) — Swarmist kalite kapısı bunu okur.',
     'checks: kontrol adı → kabuk komutu; false ya da silmek = kapalı.',
     'dod: diff tabanlı yerleşik kurallar (komut gerekmez).',
     'modelPolicy: görev tipine göre model yönlendirme; mode: suggest | enforce.'

@@ -29,10 +29,15 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
  * Model çağrıları kullanıcının kendi Max oturumu üzerinden, resmi araçla gider —
  * uyumluluk sınırının içindeyiz (bkz. DOKUMAN.md §3).
  */
-function runClaude(cwd: string, prompt: string, timeoutMs: number): Promise<string> {
+function runClaude(
+  cwd: string,
+  prompt: string,
+  timeoutMs: number,
+  model?: string
+): Promise<string> {
   return new Promise((resolve, reject) => {
     // Windows'ta `claude` bir .cmd şimi olabilir → shell üzerinden çağır.
-    const child = spawn('claude', ['-p'], {
+    const child = spawn('claude', model ? ['-p', '--model', model] : ['-p'], {
       cwd,
       shell: true,
       windowsHide: true,
@@ -320,6 +325,51 @@ YALNIZCA şu biçimde geçerli bir JSON döndür, başka hiçbir metin yazma:
 
 // ── Merge (inceleme kapısından sonra) ───────────────
 
+// ── Merge özeti (Aşama 11) ──────────────────────────────
+
+/** Diff'in prompt'a giren kısmı — özet için bu kadarı yeter. */
+const SUMMARY_DIFF_LIMIT = 8000
+
+/**
+ * Bir merge'i teknik olmayan okuyucu için 1–3 cümleyle özetler.
+ * Model çağrısı kullanıcının kendi Max oturumundan, resmi Claude Code ile
+ * gider (bkz. DOKUMAN.md §3) — API anahtarı yok, ek token maliyeti yok.
+ * Başarısız olursa boş dize döner; kayıt özetsiz gönderilir, düşürülmez.
+ */
+export async function summarizeMerge(
+  projectDir: string,
+  mergeSha: string,
+  title: string
+): Promise<string> {
+  try {
+    const info = await gitInfo(projectDir)
+    const root = info.isRepo && info.root ? info.root : projectDir
+
+    const stat = await git(root, 'show', '--stat', '--format=%s', mergeSha)
+    let diff = await git(root, 'diff', `${mergeSha}^1`, mergeSha)
+    if (diff.length > SUMMARY_DIFF_LIMIT) {
+      diff = diff.slice(0, SUMMARY_DIFF_LIMIT) + '\n... [diff kırpıldı]'
+    }
+
+    const prompt = `Bu merge'i teknik olmayan bir okuyucunun anlayacağı 1–3 cümleyle özetle.
+Ne değişti ve ne işe yarıyor. Diff'te olmayan hiçbir şeyi iddia etme.
+Sadece özeti yaz — başlık, madde işareti, giriş cümlesi kullanma.
+
+GÖREV: ${title}
+
+DEĞİŞİKLİK ÖZETİ:
+${stat}
+
+DIFF:
+${diff}`
+
+    const out = await runClaude(root, prompt, 60_000, 'haiku')
+    return out.trim().slice(0, 2000)
+  } catch {
+    return '' // özet üretilemedi — kayıt yine gitsin
+  }
+}
+
 export async function mergeTaskBranch(
   projectDir: string,
   branch: string,
@@ -334,7 +384,7 @@ export async function mergeTaskBranch(
       // kalıcı olarak işaretlenir; hangi değişikliğin AI üretimi olduğu
       // git geçmişinden her zaman okunabilir.
       const message =
-        `Merge ${branch} (Agent Workspace inceleme kapısı)\n\n` +
+        `Merge ${branch} (Swarmist inceleme kapısı)\n\n` +
         `AI-Assisted: ${branch}` +
         (taskId ? `\nTask-ID: ${taskId}` : '')
       await git(root, 'merge', '--no-ff', '-m', message, branch)

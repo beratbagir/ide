@@ -12,7 +12,7 @@ interface Props {
 const STEPS: { emoji: string; title: string; body: string }[] = [
   {
     emoji: '⚡',
-    title: 'Agent Workspace’e hoş geldin',
+    title: 'Swarmist’e hoş geldin',
     body: 'Burada resmi Claude Code ajanları terminal panellerinde çalışır — kendi Max hesabınla, ek maliyet yok. Bu kısa tur sana ana akışı gösterir (1 dakika).'
   },
   {

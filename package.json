@@ -1,23 +1,27 @@
 {
-  "name": "agent-workspace",
+  "name": "swarmist",
   "version": "0.1.0",
-  "description": "Çok-agentlı masaüstü geliştirme ortamı — resmi Claude Code ajanlarını terminal panellerinde çalıştırır.",
+  "description": "Swarmist — çok-agentlı masaüstü geliştirme ortamı. Resmi Claude Code ajanlarını terminal panellerinde sürü halinde çalıştırır.",
   "main": "./out/main/index.js",
   "private": true,
   "scripts": {
+    "postinstall": "node scripts/patch-electron-name.js",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "dist": "electron-vite build && electron-builder"
+    "dist": "electron-vite build && electron-builder",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "build": {
-    "appId": "com.agentworkspace.app",
-    "productName": "Agent Workspace",
+    "appId": "com.swarmist.app",
+    "productName": "Swarmist",
     "directories": {
       "output": "dist"
     },
     "files": [
       "out/**/*",
+      "resources/**/*",
       "package.json"
     ],
     "asarUnpack": [
@@ -59,7 +63,8 @@
     "electron-builder": "^26.15.3",
     "electron-vite": "^2.3.0",
     "typescript": "^5.7.2",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
   },
   "allowScripts": {
     "electron@33.4.11": true,

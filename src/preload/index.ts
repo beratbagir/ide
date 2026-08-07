@@ -19,12 +19,15 @@ import {
   type PtyDataPayload,
   type PtyExitPayload,
   type MergeResult,
+  type PortalPingResult,
+  type PortalStatusView,
   type PrCreateResult,
   type ProjectPolicyView,
   type PromptTemplate,
   type Recipe,
   type ReviewRunResult,
   type SwarmPlanResult,
+  type Task,
   type WorktreeAddResult,
   type WorktreeInfo,
   type WorktreeRemoveResult
@@ -99,8 +102,15 @@ const api = {
   reviewRun: (args: ReviewRunArgs): Promise<ReviewRunResult> =>
     ipcRenderer.invoke(IPC.REVIEW_RUN, args),
 
-  mergeTask: (projectDir: string, branch: string, taskId?: string): Promise<MergeResult> =>
-    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch, taskId }),
+  // `task` — Aşama 11: portal kaydının görev tipi/model/kapı alanları için.
+  // Ana süreç görev durumunu tutmuyor; renderer zaten elinde tutuyor.
+  mergeTask: (
+    projectDir: string,
+    branch: string,
+    taskId?: string,
+    task?: Task
+  ): Promise<MergeResult> =>
+    ipcRenderer.invoke(IPC.TASK_MERGE, { projectDir, branch, taskId, task }),
 
   fsRead: (path: string): Promise<FileReadResult> => ipcRenderer.invoke(IPC.FS_READ, path),
 
@@ -153,6 +163,12 @@ const api = {
 
   /** Bildirim yapılandırma dosyasını (yoksa oluşturup) yolunu döndürür. */
   notifyConfig: (): Promise<string> => ipcRenderer.invoke(IPC.NOTIFY_CONFIG),
+
+  /** Portal yapılandırma dosyasını (yoksa şablonla) oluşturur, yolunu döner. */
+  portalConfig: (): Promise<string> => ipcRenderer.invoke(IPC.PORTAL_CONFIG),
+  portalStatus: (): Promise<PortalStatusView> => ipcRenderer.invoke(IPC.PORTAL_STATUS),
+  portalFlush: (): Promise<{ sent: number; left: number }> => ipcRenderer.invoke(IPC.PORTAL_FLUSH),
+  portalPing: (): Promise<PortalPingResult> => ipcRenderer.invoke(IPC.PORTAL_PING),
 
   cacheHealth: (projectDir: string): Promise<CacheHealthResult> =>
     ipcRenderer.invoke(IPC.CACHE_HEALTH, projectDir),

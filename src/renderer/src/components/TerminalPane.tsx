@@ -215,10 +215,8 @@ export function TerminalPane({
       onMouseDown={onFocus}
     >
       <header className="pane-header">
+        <span className="pane-dot" aria-hidden="true" />
         <EditableLabel className="pane-title" value={title} onChange={onRename} />
-        <span className="pane-cwd" title={cwd}>
-          📁 {cwdShort}
-        </span>
         <div className="pane-actions">
           <button className="icon-btn" title="Bu panelde Claude Code başlat" onClick={startClaude}>
             ✦ Claude
@@ -229,6 +227,22 @@ export function TerminalPane({
         </div>
       </header>
       <div className="pane-term" ref={containerRef} />
+      {/* Alt şerit: panelin bağlamı (klasör, model, graf) — başlığı meşgul etmez. */}
+      <footer className="pane-foot">
+        <span className="pane-cwd" title={cwd}>
+          {cwdShort}
+        </span>
+        {telemetry?.model && (
+          <span className="pane-tag" title="Ajanın modeli">
+            ⚙ {telemetry.model}
+          </span>
+        )}
+        {telemetry?.graph && (
+          <span className="pane-tag" title="Bu projede kod bilgi grafiği hazır">
+            🕸
+          </span>
+        )}
+      </footer>
     </section>
   )
 }

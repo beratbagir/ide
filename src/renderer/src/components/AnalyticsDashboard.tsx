@@ -3,6 +3,7 @@ import type {
   CacheHealthResult,
   DashboardData,
   MetricCardData,
+  PortalStatusView,
   TrendPoint
 } from '../../../shared/ipc'
 import { TASK_TYPE_LABEL } from './Board'
@@ -202,6 +203,14 @@ export function AnalyticsDashboard({ visible, projectDir, onOpenConfig }: Props)
   const [loading, setLoading] = useState(false)
   const [health, setHealth] = useState<CacheHealthResult | null>(null)
   const [scanning, setScanning] = useState(false)
+  // Aşama 11 — portal durumu; token asla buraya gelmez, yalnız özet.
+  const [portal, setPortal] = useState<PortalStatusView | null>(null)
+
+  const portalTitle = !portal
+    ? 'Kovan doküman portalını yapılandır (Aşama 11)'
+    : !portal.configured
+      ? 'Portal kapalı — url, token ve projectKey doldurulunca merge kayıtları gönderilir'
+      : `Portal etkin${portal.queued > 0 ? ` — ${portal.queued} kayıt gönderilmeyi bekliyor` : ''}`
 
   const scanHealth = useCallback(() => {
     if (!projectDir) return
@@ -225,6 +234,14 @@ export function AnalyticsDashboard({ visible, projectDir, onOpenConfig }: Props)
   useEffect(() => {
     if (visible) load()
   }, [visible, load])
+
+  useEffect(() => {
+    if (!visible) return
+    window.api
+      .portalStatus()
+      .then(setPortal)
+      .catch(() => {})
+  }, [visible])
 
   if (!visible) return <></>
 
@@ -271,6 +288,32 @@ export function AnalyticsDashboard({ visible, projectDir, onOpenConfig }: Props)
           >
             🔔 Bildirimler
           </button>
+          <button
+            className="btn"
+            title={portalTitle}
+            onClick={() => void window.api.portalConfig().then(onOpenConfig)}
+          >
+            🔗 Portal{portal && portal.queued > 0 ? ` (${portal.queued})` : ''}
+          </button>
+          {portal?.configured && (
+            <button
+              className="btn"
+              title="Bağlantıyı sına ve bekleyen kayıtları göndermeyi dene"
+              onClick={() => {
+                void window.api.portalPing().then(async (r) => {
+                  const flushed = r.ok ? await window.api.portalFlush() : null
+                  setPortal(await window.api.portalStatus())
+                  window.alert(
+                    r.ok
+                      ? `${r.message}${flushed && flushed.sent > 0 ? `\n${flushed.sent} bekleyen kayıt gönderildi.` : ''}`
+                      : `Portal bağlantısı başarısız:\n${r.message}`
+                  )
+                })
+              }}
+            >
+              ⇅ Sına
+            </button>
+          )}
           <button
             className="btn"
             title="Denetim izini JSONL olarak dışa aktar (C3)"

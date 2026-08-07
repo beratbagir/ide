@@ -277,6 +277,64 @@ telemetriye `workspace.graph` etiketi — Verimlilik panosunda "Graf A/B"
 tablosu, istek başına girdi token'ını graf açık/kapalı görevlerde kıyaslar.
 `graphify-out/` git ile ekipçe paylaşılır.)*
 
+### Aşama 10 — Arayüz refactoru ✅
+Görsel dil BridgeMind referansına göre yeniden kuruldu; **işleyiş aynen korundu**
+(hiçbir görünüm, kısayol, IPC ya da akış kaldırılmadı). *(Teslim edildi:
+`styles.css` dört üst üste binmiş "V2/V3/V4 yama katmanı"ndan tek katmanlı bir
+tasarım sistemine indirildi — boşluk/köşe/gölge/geçiş artık `--sp-*`, `--r-*`,
+`--shadow-*`, `--ease` değişkenlerinden gelir, bileşenler sihirli sayı uydurmaz.
+İlke: **krom sessiz, içerik yüksek sesli** — renk yalnızca durum taşır (çalışan
+ajan, odaklı panel, kalite kapısı). Panel zemini xterm temasıyla birebir aynı
+(`--term-bg`), dikiş izi yok. Yapısal değişiklikler: (1) çalışma alanları üst
+çubuktan kenar çubuğuna kart listesi olarak taşındı — kart başına koşan ajan +
+panel sayısı rozeti, aktif kartta vurgu şeridi; (2) üst çubuk tek satır: marka →
+Proje › Alan kırıntısı → görünüm anahtarı → tema/＋Panel, alan ekleme ve nadir
+proje işlemleri "⋯" menüsünde; (3) panel başlığı sadeleşti (durum noktası +
+başlık + eylemler), klasör/model bilgisi alt şeride indi.)*
+
+### Aşama 11 — Kovan doküman portalına yazma ✅
+Her başarılı merge, şirket içi Kovan portalına bir **değişiklik kaydı** olarak
+gider (bkz. `TALIMAT-swarmist-portal-entegrasyonu.md`). Swarmist doküman arayüzü
+sunmaz — tek yön: dışarı yazma. *(Teslim edildi: yeni `src/main/portal.ts`
+(~250 satır) — `notify.ts`'in webhook desenini izler, yapılandırma her çağrıda
+`userData/portal.json`'dan okunur (düzenleme anında etkir), gönderim 8 sn zaman
+aşımıyla `POST /api/v1/projects/:key/entries`'e gider. **Hata sınıflandırması
+kuyruğun anlamını belirler:** `201`/`200 duplicate` başarı; `401/403/422`
+**kalıcı** hata sayılıp kuyruğa alınmaz (yanlış token'la sonsuza kadar yeniden
+denemek anlamsız, kullanıcı yapılandırmayı düzeltmeli); `429/5xx`/ağ hatası
+geçici sayılıp `userData/portal-queue.json`'a yazılır. Kuyruk en fazla 500 kayıt
+tutar (aşarsa en eski düşer), açılışta ve her başarılı gönderimden sonra sırayla
+boşaltılır, ilk geçici hatada durur — sıra bozulmasın. Yeniden gönderim güvenlidir:
+Kovan tarafındaki `(project_id, merge_sha)` benzersizliği çift kaydı imkânsız
+kılar, **kuyruğun tüm tasarımı bu garantiye dayanır.** Kanca noktası tek yer:
+`IPC.TASK_MERGE` işleyicisinde `recordAiChange`'in hemen ardı; `publishToPortal()`
+`void` ile bırakılır, merge yanıtını bekletmez. Görev verisi için IPC gövdesine
+`task` alanı eklendi (ana süreç görev durumunu tutmuyor, renderer zaten elinde
+tutuyor) — böylece kayıt görev tipi, model, kalite kapısı sonucu ve inceleme
+notunu da taşır; çıplak bir commit'ten çıkarılamayan alanlar bunlar. Özet
+`agents.ts:summarizeMerge()` ile, merge diff'inin ilk 8.000 karakterinden,
+kullanıcının kendi makinesinde `claude -p --model haiku` ile üretilir — resmi
+Claude Code, kendi Max oturumu, API anahtarı yok (§3 sınırının içinde);
+üretilemezse kayıt özetsiz gider, düşürülmez. Ayarlar: Verimlilik panosunda
+🔗 Portal düğmesi yapılandırma dosyasını editörde açar (🔔 Bildirimler ile aynı
+desen), ⇅ Sına düğmesi `/health` + `/api/v1/whoami` ile bağlantıyı ve token'ın
+doğru projeye ait olduğunu doğrulayıp bekleyen kuyruğu göndermeyi dener. Token
+hiçbir IPC kanalından renderer'a dönmez, denetim izine yazılmaz, loglanmaz;
+`analytics.audit('portal_send')` yalnız sha/sonuç/kuyruk durumunu tutar.
+**Portal kapalı ya da çökük olduğunda merge, inceleme ve kalite kapısı akışları
+hiç etkilenmez** — `sendEntry` hiçbir koşulda throw etmez. Swarmist tek yazan
+istemci değildir: `kovan` CLI + `post-merge` git hook'u aynı işi Swarmist'siz
+yapar; Swarmist'in farkı yukarıdaki zengin alanları taşımasıdır.)*
+
+> **Test altyapısı bu aşamada kuruldu.** Reponun "0 test" durumu dışarı veri
+> gönderen ilk modülde kırıldı: `vitest` eklendi (`npm test`, `npm run typecheck`),
+> `src/main/portal.test.ts` 25 test — hata sınıflandırması, kuyruk davranışı,
+> 500 kayıt sınırı, alan kırpma, ve en kritik iddia olarak *hiçbir hata sınıfında
+> reject etmediği* (merge akışının korunduğunun garantisi budur). Ayrıca canlı
+> Kovan sunucusuna karşı duman testi koşuldu: geçersiz token → `401` → kalıcı
+> sayılıp kuyruğa alınmadı; ulaşılamayan adres → kuyruğa alındı; `portalPing`
+> `/whoami` üzerinden token'ı doğru reddetti.
+
 ---
 
 ## 8. Proje yapısı
@@ -297,6 +355,8 @@ agent-workspace/
     │   ├── prompts.ts     # B1: paylaşılan prompt şablonları
     │   ├── recipes.ts     # B3: tek-tık görev tarifleri
     │   ├── notify.ts      # B4: Slack/Teams webhook bildirimleri
+    │   ├── portal.ts      # Aşama 11: Kovan portalına kayıt + çevrimdışı kuyruk
+    │   ├── portal.test.ts # Aşama 11: 25 test (vitest)
     │   ├── cihost.ts      # D2: gh CLI ile PR/CI durumu + PR açma
     │   ├── store.ts       # görevlerin JSON kalıcılığı (userData/tasks.json)
     │   └── analytics/     # verimlilik katmanı (Aşama 7–8)
@@ -338,6 +398,8 @@ npm install       # derleme adımı yok — @lydell/node-pty önceden derlenmiş
 npm run dev       # geliştirme (HMR ile)
 npm run build     # üretim derlemesi (out/)
 npm run dist      # kurulabilir Windows .exe (dist/, NSIS) — ilk çalıştırma internet ister
+npm run typecheck # tsc --noEmit
+npm test          # vitest (Aşama 11'de kuruldu)
 ```
 
 Uygulama açılınca panelde `claude` yaz **veya** panel başlığındaki **✦ Claude**
@@ -356,6 +418,12 @@ sonraki açılışlarda oturum hatırlanır.
 
 ---
 
-*Tüm aşamalar (0–8) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
+*Tüm aşamalar (0–11) teslim edildi. Sıradaki olası işler: gerçek kullanımdan
 gelen geri bildirimler, Warp tarzı komut blokları, ölçekleme öncesi Anthropic
 teyidi (bkz. §3 ve §10).*
+
+*Aşama 11'in açık ucu: portal yapılandırması gerçek bir Kovan token'ıyla henüz
+uçtan uca denenmedi — taşıma katmanı canlı sunucuya karşı doğrulandı (geçersiz
+token → 401 → kuyruğa alınmadı; ulaşılamayan adres → kuyruğa alındı), ama
+"gerçek bir merge portalda göründü" adımı için `write:entries` kapsamlı bir
+token gerekiyor.*
